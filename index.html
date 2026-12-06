@@ -26,6 +26,8 @@
       animation: pulseRing 1.35s cubic-bezier(0.24, 0, 0.38, 1) infinite;
       pointer-events: none;
     }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -37,11 +39,12 @@
         <span class="font-bold text-base truncate">燃面馆</span>
       </div>
 
-      <!-- 主视图切换：语音报菜 / 15桌看板 -->
+      <!-- 主视图切换：语音报菜 / 按键算钱 / 15桌看板 -->
       <div class="inline-flex items-center bg-white/10 rounded-xl p-1 text-xs font-semibold shrink-0">
-        <button id="tab-voice" type="button" data-tab="voice" class="nav-tab px-3 py-1.5 rounded-lg transition">语音报菜</button>
-        <button id="tab-tables" type="button" data-tab="tables" class="nav-tab px-3 py-1.5 rounded-lg transition flex items-center gap-1">
-          <span>15桌看板</span>
+        <button id="tab-voice" type="button" data-tab="voice" class="nav-tab px-2.5 py-1.5 rounded-lg transition">语音报菜</button>
+        <button id="tab-keypad" type="button" data-tab="keypad" class="nav-tab px-2.5 py-1.5 rounded-lg transition">按键算钱</button>
+        <button id="tab-tables" type="button" data-tab="tables" class="nav-tab px-2.5 py-1.5 rounded-lg transition flex items-center gap-1">
+          <span>15桌</span>
           <span id="badge-active-tables" class="hidden px-1.5 py-0.2 rounded-full bg-amber-400 text-stone-900 text-[10px] font-extrabold">0</span>
         </button>
       </div>
@@ -49,7 +52,7 @@
   </header>
 
   <!-- 主内容区 -->
-  <main class="flex-1 max-w-2xl w-full mx-auto px-3.5 py-4 space-y-4">
+  <main class="flex-1 max-w-2xl w-full mx-auto px-3 py-2.5 space-y-3">
     <!-- ==================== 视图 1：语音报菜算钱 ==================== -->
     <section id="panel-voice" class="space-y-3.5">
       <!-- 顶部小偏好条 -->
@@ -194,27 +197,78 @@
       <!-- 3. 折叠价目表 -->
       <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden">
         <button id="btn-toggle-menu" type="button" class="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold text-stone-600 hover:bg-stone-50 transition">
-          <span>查看燃面馆 43 道菜价目表</span>
+          <span>查看燃面馆 44 道菜价目表</span>
           <span id="menu-arrow" class="text-stone-400">展开 ▼</span>
         </button>
         <div id="menu-drawer" class="hidden border-t border-stone-100 px-4 py-3 space-y-3"></div>
       </div>
     </section>
 
-    <!-- ==================== 视图 2：15桌分类看板 ==================== -->
-    <section id="panel-tables" class="hidden space-y-3.5">
-      <!-- 顶部汇总条 -->
-      <div class="bg-white rounded-2xl border border-stone-200/80 px-4 py-3 flex items-center justify-between gap-2 shadow-sm">
-        <div class="flex items-center gap-3 text-xs">
-          <span class="text-stone-500">未结桌数：<strong id="tables-active-count" class="text-stone-900 text-sm">0</strong> 桌</span>
+    <!-- ==================== 视图 2：极速按键算钱（一屏免滚动版） ==================== -->
+    <section id="panel-keypad" class="hidden space-y-2">
+      <!-- 顶部超紧凑算账黑卡 -->
+      <div class="bg-[#1F1A17] text-white rounded-2xl px-3 py-2.5 shadow-sm space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-baseline gap-2">
+            <span id="kp-total" class="text-2xl font-extrabold text-amber-300 leading-none">¥0</span>
+            <span id="kp-count" class="text-[11px] text-stone-300">0 件</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="btn-kp-undo" type="button" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium text-amber-200 transition">撤回</button>
+            <button id="btn-kp-speak" type="button" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium text-white transition">播报</button>
+            <button id="btn-kp-clear" type="button" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium text-stone-300 transition">清空</button>
+          </div>
+        </div>
+
+        <!-- 单行横向滚动已点标签（永远不把下方按钮顶出屏幕） -->
+        <div id="kp-chips" class="flex flex-wrap content-start items-start gap-1 h-[116px] overflow-y-auto no-scrollbar"></div>
+
+        <!-- 记入桌号行 -->
+        <div class="pt-1.5 border-t border-white/10 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] text-stone-400 whitespace-nowrap">记到：</span>
+            <select id="select-kp-table" aria-label="按键记入桌号" class="text-xs font-semibold bg-stone-800 text-white border border-stone-700 rounded-lg px-2 py-0.5 focus:outline-none focus:border-amber-400">
+              <option value="1">1号桌</option>
+              <option value="2">2号桌</option>
+              <option value="3">3号桌</option>
+              <option value="4">4号桌</option>
+              <option value="5">5号桌</option>
+              <option value="6">6号桌</option>
+              <option value="7">7号桌</option>
+              <option value="8">8号桌</option>
+              <option value="9">9号桌</option>
+              <option value="10">10号桌</option>
+              <option value="11">11号桌</option>
+              <option value="12">12号桌</option>
+              <option value="13">13号桌</option>
+              <option value="14">14号桌</option>
+              <option value="15">15号桌</option>
+            </select>
+          </div>
+          <button id="btn-kp-commit" type="button" class="px-3.5 py-1 rounded-lg bg-[#D94832] hover:bg-[#B83825] text-white text-xs font-bold shadow-sm transition active:scale-95">
+            记入此桌并清空
+          </button>
+        </div>
+      </div>
+
+      <!-- 按价位合并的 19 个紧凑大按钮（手机一屏全展示） -->
+      <div id="kp-grid-container" class="space-y-1.5"></div>
+    </section>
+
+    <!-- ==================== 视图 2：15桌一屏看板（3列×5行） ==================== -->
+    <section id="panel-tables" class="hidden space-y-2">
+      <!-- 顶部紧凑汇总条 -->
+      <div class="bg-white rounded-xl border border-stone-200/80 px-3 py-2 flex items-center justify-between gap-2 shadow-sm">
+        <div class="flex items-center gap-2.5 text-xs">
+          <span class="text-stone-500">未结 <strong id="tables-active-count" class="text-stone-900 text-sm">0</strong> 桌</span>
           <span class="text-stone-300">|</span>
-          <span class="text-stone-500">待收合计：<strong id="tables-unpaid-sum" class="text-[#D94832] text-sm">¥0</strong></span>
+          <span class="text-stone-500">待收 <strong id="tables-unpaid-sum" class="text-[#D94832] text-sm">¥0</strong></span>
         </div>
         <button id="btn-clear-all-tables" type="button" class="text-xs font-medium text-stone-500 hover:text-[#D94832] transition">全部清桌</button>
       </div>
 
-      <!-- 15桌 2列网格 -->
-      <div id="tables-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+      <!-- 15桌 3列×5行网格（手机一屏全览） -->
+      <div id="tables-grid" class="grid grid-cols-3 gap-2"></div>
     </section>
   </main>
 
@@ -236,14 +290,17 @@
           <span class="text-sm font-bold text-stone-700">本桌应收总计</span>
           <span id="tmodal-total" class="text-3xl font-extrabold text-[#D94832]">¥0</span>
         </div>
-        <div class="grid grid-cols-2 gap-2.5">
-          <button id="tmodal-add-more" type="button" class="py-2.5 rounded-xl text-sm font-semibold bg-white border border-stone-300 text-stone-700 hover:bg-stone-50 transition">
+        <div class="grid grid-cols-2 gap-2">
+          <button id="tmodal-add-keypad" type="button" class="py-2 rounded-xl text-xs font-semibold bg-white border border-stone-300 text-stone-700 hover:bg-stone-50 transition">
+            按键加菜
+          </button>
+          <button id="tmodal-add-more" type="button" class="py-2 rounded-xl text-xs font-semibold bg-white border border-stone-300 text-stone-700 hover:bg-stone-50 transition">
             语音加菜
           </button>
-          <button id="tmodal-settle" type="button" class="py-2.5 rounded-xl text-sm font-bold bg-[#059669] hover:bg-[#047857] text-white shadow-sm transition">
-            确认收款 · 清空本桌
-          </button>
         </div>
+        <button id="tmodal-settle" type="button" class="w-full py-2.5 rounded-xl text-sm font-bold bg-[#059669] hover:bg-[#047857] text-white shadow-sm transition">
+          确认收款 · 清空本桌
+        </button>
       </div>
     </div>
   </div>
@@ -323,7 +380,8 @@
       { id: 'd_sprite', name: '雪碧', category: '饮料', variants: [{ key: 'std', label: '标准', price: 3 }], aliases: ['雪碧'] },
       { id: 'd_suanmei', name: '酸梅汤', category: '饮料', variants: [{ key: 'std', label: '标准', price: 2 }], aliases: ['酸梅汤', '酸梅'] },
       { id: 'd_binghongcha', name: '冰红茶', category: '饮料', variants: [{ key: 'std', label: '标准', price: 3 }], aliases: ['冰红茶', '红茶'] },
-      { id: 'd_guolicheng', name: '果粒橙', category: '饮料', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['果粒橙', '橙汁'] }
+      { id: 'd_guolicheng', name: '果粒橙', category: '饮料', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['果粒橙', '橙汁'] },
+      { id: 'd_beer', name: '啤酒', category: '饮料', variants: [{ key: 'std', label: '标准', price: 5 }], aliases: ['冰啤酒', '雪花啤酒', '啤酒'] }
     ];
 
     const CATEGORIES = ['面食', '米线', '粉条', '汤', '小吃', '饮料'];
@@ -347,6 +405,9 @@
       currentTable: null, // '1'~'15' or null
       unrecognized: [],
       lastCommittedBatch: null, // { table, items } 用于支持“撤销记桌”和改字重算不重复加
+      // 按键算钱状态
+      keypadItems: [],
+      keypadHistory: [], // 用于撤回上一步
       // 15桌数据
       tables: createEmptyTables(),
       modalTableId: null,
@@ -469,7 +530,8 @@
         [/酸美汤|酸没汤/g, '酸梅汤'],
         [/冰红查|兵红茶/g, '冰红茶'],
         [/农夫山全|农夫三泉/g, '农夫山泉'],
-        [/([一二两俩三四五六七八九十\d]+)(?:平|屏|评|凭)(?=[一二两俩三四五六七八九十\d]*(?:块|快|元|可乐|雪碧|农夫|红茶|雪梨|果粒橙|酸梅|茉莉))/g, '$1瓶'],
+        [/皮酒|啤就|批酒|脾酒/g, '啤酒'],
+        [/([一二两俩三四五六七八九十\d]+)(?:平|屏|评|凭)(?=[一二两俩三四五六七八九十\d]*(?:块|快|元|可乐|雪碧|农夫|红茶|雪梨|果粒橙|酸梅|茉莉|啤酒|皮酒))/g, '$1瓶'],
         [/([一二两俩三四五六七八九十\d]+)快(?=的?(?:水|饮料|喝的|饮品))/g, '$1块']
       ];
       dishFixes.forEach(([re, rep]) => { t = t.replace(re, rep); });
@@ -1106,6 +1168,7 @@
           (active ? 'bg-[#D94832] text-white shadow-sm' : 'text-stone-300 hover:text-white');
       });
       document.getElementById('panel-voice').classList.toggle('hidden', state.activeTab !== 'voice');
+      document.getElementById('panel-keypad').classList.toggle('hidden', state.activeTab !== 'keypad');
       document.getElementById('panel-tables').classList.toggle('hidden', state.activeTab !== 'tables');
     }
 
@@ -1198,52 +1261,38 @@
         const { total } = calcListTotals(t.items);
         const hasOrder = t.items.length > 0;
         if (hasOrder) {
-          activeCount++;
-          unpaidSum += total;
-        }
-
-        if (hasOrder) {
-          const preview = t.items.slice(0, 2).map(it => {
-            const d = getDishById(it.dishId);
-            const v = d.variants.find(x => x.key === it.variantKey) || d.variants[0];
-            return `${d.name}${d.variants.length > 1 ? '(' + v.label + ')' : ''}×${it.qty}`;
-          }).join('、') + (t.items.length > 2 ? '…' : '');
-
           cards.push(`
-            <div class="rounded-2xl bg-[#FFF6F5] border border-red-200 p-3.5 shadow-sm flex flex-col justify-between gap-2.5">
-              <div>
+            <div class="rounded-xl bg-[#FFF6F5] border border-red-200 p-2 shadow-sm flex flex-col justify-between gap-1.5 min-h-[82px]">
+              <button type="button" data-table-settle="${id}" class="text-left w-full">
                 <div class="flex items-center justify-between gap-1">
-                  <span class="text-base font-extrabold text-[#B83825]">${id}号桌</span>
-                  <span class="px-2 py-0.5 rounded-full bg-[#D94832] text-white text-[10px] font-bold">${Math.max(1, t.batches)}单未结</span>
+                  <span class="text-xs font-extrabold text-[#B83825]">${id}号桌</span>
+                  <span class="px-1.5 py-0.2 rounded-full bg-[#D94832] text-white text-[9px] font-bold">${Math.max(1, t.batches)}单</span>
                 </div>
-                <div class="text-base font-extrabold text-[#D94832] mt-1.5">应收 ¥${formatMoney(total)}</div>
-                <div class="text-[11px] text-stone-500 mt-1 line-clamp-1">${escapeHtml(preview)}</div>
-              </div>
-              <div class="grid grid-cols-2 gap-1.5 pt-0.5">
-                <button type="button" data-table-voice="${id}" class="py-1.5 rounded-lg text-xs font-semibold bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 transition">语音加菜</button>
-                <button type="button" data-table-settle="${id}" class="py-1.5 rounded-lg text-xs font-bold bg-[#059669] hover:bg-[#047857] text-white transition">合账收款</button>
+                <div class="text-base font-extrabold text-[#D94832] leading-tight mt-1">¥${formatMoney(total)}</div>
+              </button>
+              <div class="grid grid-cols-2 gap-1">
+                <button type="button" data-table-keypad="${id}" class="py-1 rounded-md text-[10px] font-semibold bg-white border border-red-200/80 text-stone-700 active:scale-95 transition">加菜</button>
+                <button type="button" data-table-settle="${id}" class="py-1 rounded-md text-[10px] font-bold bg-[#059669] text-white active:scale-95 transition">收款</button>
               </div>
             </div>
           `);
         } else {
           cards.push(`
-            <div class="rounded-2xl bg-white border border-stone-200/80 p-3.5 shadow-sm flex flex-col justify-between gap-3">
-              <div>
-                <div class="flex items-center justify-between gap-1">
-                  <span class="text-base font-bold text-stone-900">${id}号桌</span>
-                  <span class="px-2 py-0.5 rounded-full bg-stone-100 text-stone-400 text-[10px] font-semibold">空闲</span>
-                </div>
-                <div class="text-xs text-stone-400 mt-2">暂无消费</div>
+            <div class="rounded-xl bg-white border border-stone-200/80 p-2 shadow-sm flex flex-col justify-between gap-1.5 min-h-[82px]">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-bold text-stone-800">${id}号桌</span>
+                <span class="text-[9px] text-stone-400">空闲</span>
               </div>
-              <button type="button" data-table-voice="${id}" class="w-full py-1.5 rounded-lg text-xs font-semibold bg-white border border-stone-200 text-stone-700 hover:border-[#D94832] hover:text-[#D94832] transition">
-                语音报菜
-              </button>
+              <div class="grid grid-cols-2 gap-1 mt-auto">
+                <button type="button" data-table-keypad="${id}" class="py-1 rounded-md text-[10px] font-semibold bg-stone-100 hover:bg-[#FDF2F0] hover:text-[#D94832] text-stone-700 active:scale-95 transition">按键</button>
+                <button type="button" data-table-voice="${id}" class="py-1 rounded-md text-[10px] font-semibold bg-stone-100 hover:bg-[#FDF2F0] hover:text-[#D94832] text-stone-700 active:scale-95 transition">语音</button>
+              </div>
             </div>
           `);
         }
       }
 
-      document.getElementById('tables-grid').innerHTML = cards.join('');
+            document.getElementById('tables-grid').innerHTML = cards.join('');
       document.getElementById('tables-active-count').textContent = String(activeCount);
       document.getElementById('tables-unpaid-sum').textContent = `¥${formatMoney(unpaidSum)}`;
 
@@ -1303,6 +1352,120 @@
       }
     }
 
+    const KEYPAD_GROUPS = [
+      {
+        title: '主食（面 / 米线 / 粉 / 抄手）',
+        cols: 'grid-cols-3',
+        buttons: [
+          { dishId: 'gen_mian', variantKey: 'small', label: '面/粉 小碗', price: 9 },
+          { dishId: 'gen_mian', variantKey: 'large', label: '面/粉 大碗', price: 10 },
+          { dishId: 'n_longchaoshou', variantKey: 'small', label: '抄手 小碗', price: 10 },
+          { dishId: 'gen_feichang', variantKey: 'small', label: '肥肠 小碗', price: 15 },
+          { dishId: 'gen_feichang', variantKey: 'large', label: '肥肠 大碗', price: 18 },
+          { dishId: 'n_longchaoshou', variantKey: 'large', label: '抄手 大碗', price: 12 }
+        ]
+      },
+      {
+        title: '汤品',
+        cols: 'grid-cols-3',
+        buttons: [
+          { dishId: 't_zicai_danhua', variantKey: 'std', label: '蛋花/小汤圆', price: 4 },
+          { dishId: 't_hongzao_yiner', variantKey: 'std', label: '红枣银耳', price: 5 },
+          { dishId: 't_mijiu_datangyuan', variantKey: 'std', label: '大汤圆/荷包蛋', price: 6 }
+        ]
+      },
+      {
+        title: '小吃',
+        cols: 'grid-cols-4',
+        buttons: [
+          { dishId: 's_jiandan', variantKey: 'std', label: '煎蛋', price: 2 },
+          { dishId: 's_yatui', variantKey: 'std', label: '鸭腿', price: 9 },
+          { dishId: 's_yazhen', variantKey: 'std', label: '鸭胗', price: 10 },
+          { dishId: 's_yachang', variantKey: 'std', label: '鸭肠', price: 12 }
+        ]
+      },
+      {
+        title: '川味香肠 & 饮料',
+        cols: 'grid-cols-3',
+        buttons: [
+          { dishId: 's_xiangchang', variantKey: 'small', label: '香肠 小份', price: 15 },
+          { dishId: 's_xiangchang', variantKey: 'medium', label: '香肠 中份', price: 25 },
+          { dishId: 's_xiangchang', variantKey: 'large', label: '香肠 大份', price: 30 },
+          { dishId: 'd_nongfu', variantKey: 'std', label: '2元水/酸梅', price: 2 },
+          { dishId: 'gen_drink3', variantKey: 'std', label: '3元饮料', price: 3 },
+          { dishId: 'd_guolicheng', variantKey: 'std', label: '4元果粒橙', price: 4 }
+        ]
+      }
+    ];
+
+    function addKeypadItem(dishId, variantKey) {
+      const ex = state.keypadItems.find(it => it.dishId === dishId && it.variantKey === variantKey);
+      if (ex) ex.qty += 1;
+      else state.keypadItems.push({ dishId, variantKey, qty: 1 });
+      state.keypadHistory.push({ dishId, variantKey });
+      renderKeypad();
+    }
+
+    function decKeypadItem(dishId, variantKey) {
+      const idx = state.keypadItems.findIndex(it => it.dishId === dishId && it.variantKey === variantKey);
+      if (idx === -1) return;
+      state.keypadItems[idx].qty -= 1;
+      if (state.keypadItems[idx].qty <= 0) state.keypadItems.splice(idx, 1);
+      renderKeypad();
+    }
+
+    function renderKeypad() {
+      const { total, count } = calcListTotals(state.keypadItems);
+      document.getElementById('kp-total').textContent = `¥${formatMoney(total)}`;
+      document.getElementById('kp-count').textContent = `${count} 件`;
+
+      const chipsEl = document.getElementById('kp-chips');
+      if (state.keypadItems.length === 0) {
+        chipsEl.innerHTML = `<span class="text-[11px] text-stone-400">还没点菜，直接点下面大按钮即可累加算钱</span>`;
+      } else {
+        chipsEl.innerHTML = state.keypadItems.map(it => {
+          let label = '';
+          for (const g of KEYPAD_GROUPS) {
+            const b = g.buttons.find(x => x.dishId === it.dishId && x.variantKey === it.variantKey);
+            if (b) { label = b.label.replace(/\s+/g, ''); break; }
+          }
+          if (!label) {
+            const d = getDishById(it.dishId);
+            const v = d.variants.find(x => x.key === it.variantKey) || d.variants[0];
+            label = d.name + (d.variants.length > 1 ? `(${v.label})` : '');
+          }
+          return `<button type="button" data-kp-dec="${it.dishId}|${it.variantKey}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 hover:bg-red-500/40 text-[11px] text-white transition" title="点一下减1">${escapeHtml(label)} ×${it.qty} <span class="text-stone-300">−</span></button>`;
+        }).join('');
+      }
+
+      const container = document.getElementById('kp-grid-container');
+      container.innerHTML = KEYPAD_GROUPS.map(g => {
+        const btns = g.buttons.map(b => {
+          const found = state.keypadItems.find(it => it.dishId === b.dishId && it.variantKey === b.variantKey);
+          const qty = found ? found.qty : 0;
+          const activeStyle = qty > 0
+            ? 'border-[#D94832] bg-[#FFF6F5] shadow-sm'
+            : 'border-stone-200/90 bg-white hover:border-stone-300';
+          const badge = qty > 0
+            ? `<span class="absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D94832] text-white text-[10px] font-extrabold flex items-center justify-center shadow">×${qty}</span>`
+            : '';
+          return `
+            <button type="button" data-kp-add="${b.dishId}|${b.variantKey}" class="relative rounded-xl border px-2 py-1.5 text-left transition active:scale-95 ${activeStyle}">
+              ${badge}
+              <div class="text-[11px] sm:text-xs font-bold text-stone-900 leading-tight truncate">${escapeHtml(b.label)}</div>
+              <div class="text-xs sm:text-sm font-extrabold text-[#D94832] leading-tight mt-0.5">¥${b.price}</div>
+            </button>
+          `;
+        }).join('');
+        return `
+          <div class="space-y-1">
+            <div class="text-[10px] font-bold text-stone-400 px-0.5 leading-none">${g.title}</div>
+            <div class="grid ${g.cols} gap-1.5">${btns}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function renderMenuDrawer() {
       const drawer = document.getElementById('menu-drawer');
       drawer.innerHTML = CATEGORIES.map(cat => {
@@ -1348,6 +1511,7 @@
         btn.addEventListener('click', () => {
           state.activeTab = btn.dataset.tab;
           renderTabs();
+          if (state.activeTab === 'keypad') renderKeypad();
           if (state.activeTab === 'tables') renderTablesGrid();
         });
       });
@@ -1477,6 +1641,16 @@
 
       // 15桌看板交互
       document.getElementById('tables-grid').addEventListener('click', (e) => {
+        const kpBtn = e.target.closest('[data-table-keypad]');
+        if (kpBtn) {
+          const id = kpBtn.dataset.tableKeypad;
+          document.getElementById('select-kp-table').value = id;
+          state.activeTab = 'keypad';
+          renderTabs();
+          renderKeypad();
+          showToast(`已选中 ${id}号桌，直接按键算钱即可`);
+          return;
+        }
         const voiceBtn = e.target.closest('[data-table-voice]');
         if (voiceBtn) {
           const id = voiceBtn.dataset.tableVoice;
@@ -1536,6 +1710,17 @@
           }
         }
       });
+      document.getElementById('tmodal-add-keypad').addEventListener('click', () => {
+        const id = state.modalTableId;
+        closeTableModal();
+        if (id) {
+          document.getElementById('select-kp-table').value = id;
+          state.activeTab = 'keypad';
+          renderTabs();
+          renderKeypad();
+          showToast(`已选中 ${id}号桌，直接按键加菜`);
+        }
+      });
       document.getElementById('tmodal-add-more').addEventListener('click', () => {
         const id = state.modalTableId;
         closeTableModal();
@@ -1563,6 +1748,48 @@
       });
 
       document.getElementById('cmodal-cancel').addEventListener('click', closeConfirm);
+      // 按键算钱面板交互
+      document.getElementById('kp-grid-container').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-kp-add]');
+        if (!btn) return;
+        const [dishId, variantKey] = btn.dataset.kpAdd.split('|');
+        addKeypadItem(dishId, variantKey);
+      });
+      document.getElementById('kp-chips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-kp-dec]');
+        if (!btn) return;
+        const [dishId, variantKey] = btn.dataset.kpDec.split('|');
+        decKeypadItem(dishId, variantKey);
+      });
+      document.getElementById('btn-kp-undo').addEventListener('click', () => {
+        const last = state.keypadHistory.pop();
+        if (!last) { showToast('没有可撤回的按键'); return; }
+        decKeypadItem(last.dishId, last.variantKey);
+      });
+      document.getElementById('btn-kp-clear').addEventListener('click', () => {
+        state.keypadItems = [];
+        state.keypadHistory = [];
+        renderKeypad();
+      });
+      document.getElementById('btn-kp-speak').addEventListener('click', () => {
+        const { total } = calcListTotals(state.keypadItems);
+        if (total <= 0) { showToast('当前金额为 0 元'); return; }
+        speakText(`一共${formatMoney(total)}元`);
+      });
+      document.getElementById('btn-kp-commit').addEventListener('click', () => {
+        if (state.keypadItems.length === 0) { showToast('请先点选菜品再记桌'); return; }
+        const tbl = document.getElementById('select-kp-table').value;
+        const { total } = calcListTotals(state.keypadItems);
+        const cloned = state.keypadItems.map(x => ({ ...x }));
+        addItemsToTable(tbl, cloned);
+        state.keypadItems = [];
+        state.keypadHistory = [];
+        renderKeypad();
+        renderTablesGrid();
+        if (state.voiceOutput) speakText(`${tbl}号桌，记账${formatMoney(total)}元`);
+        showToast(`已记入 ${tbl}号桌（本次 ¥${formatMoney(total)}）`);
+      });
+
       document.getElementById('cmodal-ok').addEventListener('click', () => {
         const cb = state.confirmCallback;
         closeConfirm();
@@ -1599,6 +1826,7 @@
     renderPrefs();
     renderCurrentResult();
     renderTablesGrid();
+    renderKeypad();
     renderMenuDrawer();
   </script>
 </body>

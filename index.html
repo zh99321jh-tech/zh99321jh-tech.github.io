@@ -1041,10 +1041,18 @@
         return;
       }
 
-      // 开麦前先停掉 TTS 播报，防止 iOS 音频通道冲突导致麦克风卡在聆听中
+      // 开麦前先停掉 TTS 播报并唤醒音频通道，防止从后台切回后 iOS 麦克风无声
       if ('speechSynthesis' in window) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          if (ctx.state === 'suspended') ctx.resume();
+          setTimeout(() => { try { ctx.close(); } catch (e) {} }, 150);
+        }
+      } catch (e) {}
 
       sessionId += 1;
       const myId = sessionId;
@@ -1568,6 +1576,27 @@
         if (typeof cb === 'function') cb();
       });
     }
+
+    // 切后台/锁屏再切回来时，自动清理挂起的语音会话，避免 iOS 麦克风“假死”
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        clearSpeechTimers();
+        destroyRecognitionInstance();
+        if (state.isListening) {
+          state.isListening = false;
+          updateMicUI('idle', '直接说“几号桌 + 菜名”自动算并记桌', '已从后台恢复，点麦克风即可继续报菜');
+          document.getElementById('mic-live-box').classList.add('hidden');
+        }
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      clearSpeechTimers();
+      destroyRecognitionInstance();
+    });
 
     // ==================== 8. 初始化 ====================
     loadTables();

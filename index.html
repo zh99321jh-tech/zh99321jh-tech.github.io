@@ -54,10 +54,10 @@
     <section id="panel-voice" class="space-y-3.5">
       <!-- 顶部小偏好条 -->
       <div class="flex items-center justify-between gap-2 px-0.5">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs text-stone-500">记入桌号：</span>
-          <select id="select-target-table" aria-label="指定桌号" class="text-xs font-semibold bg-white border border-stone-200 rounded-lg px-2 py-1 text-stone-800 focus:outline-none focus:border-[#D94832]">
-            <option value="">自动听桌号（不报则仅算钱）</option>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs text-stone-500 whitespace-nowrap shrink-0">桌号：</span>
+          <select id="select-target-table" aria-label="指定桌号" class="text-xs font-semibold bg-white border border-stone-200 rounded-lg px-2 py-1 text-stone-800 focus:outline-none focus:border-[#D94832] max-w-[148px] sm:max-w-none truncate">
+            <option value="">自动听桌号</option>
             <option value="1">1号桌</option>
             <option value="2">2号桌</option>
             <option value="3">3号桌</option>
@@ -807,7 +807,7 @@
       renderTablesGrid();
     }
 
-    // ==================== 5. 语音识别（防 iOS 重复触发 + 多候选优选） ====================
+    // ==================== 5. 语音识别（iOS 防卡死：每次新建实例 + 静音自动收口 + 超时保护） ====================
     let recognition = null;
     const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
     const SpeechGrammarListAPI = window.SpeechGrammarList || window.webkitSpeechGrammarList;
@@ -815,6 +815,19 @@
     let sessionResultsMap = new Map();
     let sessionBestText = '';
     let sessionProcessed = false;
+    let sessionId = 0;
+    let noSpeechWatchdog = null;
+    let silenceAutoStopTimer = null;
+    let manualStopFallbackTimer = null;
+
+    function clearSpeechTimers() {
+      clearTimeout(noSpeechWatchdog);
+      clearTimeout(silenceAutoStopTimer);
+      clearTimeout(manualStopFallbackTimer);
+      noSpeechWatchdog = null;
+      silenceAutoStopTimer = null;
+      manualStopFallbackTimer = null;
+    }
 
     function pickBestAlternative(resultList) {
       let bestText = resultList[0] ? resultList[0].transcript : '';
@@ -846,13 +859,41 @@
       return parts.join('，');
     }
 
-    function initSpeechRecognition() {
-      if (!SpeechRecognitionAPI) return;
-      recognition = new SpeechRecognitionAPI();
-      recognition.lang = 'zh-CN';
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 5;
+    function finishVoiceSession(reasonMsg) {
+      clearSpeechTimers();
+      state.isListening = false;
+      const finalTranscript = sessionBestText.trim();
+      if (finalTranscript && !sessionProcessed) {
+        sessionProcessed = true;
+        document.getElementById('input-order-text').value = finalTranscript;
+        processOrderInput(finalTranscript, true, false);
+        updateMicUI('idle', '点麦克风继续报下一单', '若有个别听错的字，直接在下方改字后点“算钱”即可自动覆盖修正');
+      } else if (!sessionProcessed) {
+        sessionProcessed = true;
+        updateMicUI('idle', '直接说“几号桌 + 菜名”自动算并记桌', reasonMsg || '没听到声音，点麦克风再试一次');
+        document.getElementById('mic-live-box').classList.add('hidden');
+      }
+    }
+
+    function destroyRecognitionInstance() {
+      if (!recognition) return;
+      try {
+        recognition.onstart = null;
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        recognition.abort();
+      } catch (e) {}
+      recognition = null;
+    }
+
+    function createFreshRecognition(mySessionId) {
+      destroyRecognitionInstance();
+      const rec = new SpeechRecognitionAPI();
+      rec.lang = 'zh-CN';
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 5;
 
       if (SpeechGrammarListAPI) {
         try {
@@ -865,22 +906,31 @@
           const grammar = '#JSGF V1.0; grammar dishes; public <dish> = ' + Array.from(new Set(words)).join(' | ') + ' ;';
           const list = new SpeechGrammarListAPI();
           list.addFromString(grammar, 1);
-          recognition.grammars = list;
+          rec.grammars = list;
         } catch (e) {}
       }
 
-      recognition.onstart = () => {
+      rec.onstart = () => {
+        if (mySessionId !== sessionId) return;
         state.isListening = true;
-        sessionResultsMap = new Map();
-        sessionBestText = '';
-        sessionProcessed = false;
-        updateMicUI('listening', '正在听您报菜名...', '可以说“3号桌三大碗燃面，两个鸭腿”，说完自动算');
+        updateMicUI('listening', '正在听您报菜名...', '说完停 1.5 秒会自动算，也可点按钮立刻结束');
         const liveBox = document.getElementById('mic-live-box');
         liveBox.textContent = '聆听中...';
         liveBox.classList.remove('hidden');
+
+        // 5 秒内若一直卡在“聆听中...”没收到任何字，自动中止复位，绝不死等
+        clearTimeout(noSpeechWatchdog);
+        noSpeechWatchdog = setTimeout(() => {
+          if (mySessionId !== sessionId || !state.isListening || sessionBestText.trim()) return;
+          destroyRecognitionInstance();
+          finishVoiceSession('刚才语音连接超时，请再点一下麦克风重试');
+          showToast('识别超时，已自动复位，请再点一次');
+        }, 5000);
       };
 
-      recognition.onresult = (event) => {
+      rec.onresult = (event) => {
+        if (mySessionId !== sessionId) return;
+        clearTimeout(noSpeechWatchdog);
         for (let i = 0; i < event.results.length; i++) {
           const res = event.results[i];
           const chosen = res.isFinal ? pickBestAlternative(res) : (res[0] ? res[0].transcript : '');
@@ -891,43 +941,89 @@
         liveBox.textContent = sessionBestText || '聆听中...';
         if (sessionBestText) {
           document.getElementById('input-order-text').value = sessionBestText;
+          // 说完停顿 1.5 秒自动结束收音并算账，防止 iOS 迟迟不触发 onend
+          clearTimeout(silenceAutoStopTimer);
+          silenceAutoStopTimer = setTimeout(() => {
+            if (mySessionId !== sessionId || !state.isListening) return;
+            try { rec.stop(); } catch (e) {}
+            manualStopFallbackTimer = setTimeout(() => {
+              if (mySessionId !== sessionId || sessionProcessed) return;
+              destroyRecognitionInstance();
+              finishVoiceSession();
+            }, 400);
+          }, 1500);
         }
       };
 
-      recognition.onerror = (event) => {
+      rec.onerror = (event) => {
+        if (mySessionId !== sessionId) return;
+        clearSpeechTimers();
         state.isListening = false;
+        destroyRecognitionInstance();
+        if (sessionBestText.trim()) {
+          finishVoiceSession();
+          return;
+        }
         const reason = event.error === 'no-speech'
           ? '刚才没听到声音，点麦克风再试一次吧'
-          : '麦克风未开启，可以直接在下方输入框打字算钱';
+          : (event.error === 'not-allowed' ? '麦克风未开启，请在系统设置里允许浏览器使用麦克风' : '语音中断，请再点一下麦克风或直接打字');
         updateMicUI('idle', '直接说“几号桌 + 菜名”自动算并记桌', reason);
         document.getElementById('mic-live-box').classList.add('hidden');
       };
 
-      recognition.onend = () => {
-        state.isListening = false;
-        const finalTranscript = sessionBestText.trim();
-        if (finalTranscript && !sessionProcessed) {
-          sessionProcessed = true;
-          document.getElementById('input-order-text').value = finalTranscript;
-          processOrderInput(finalTranscript, true, false);
-          updateMicUI('idle', '点麦克风继续报下一单', '若有个别听错的字，直接在下方改字后点“算钱”即可自动覆盖修正');
-        } else if (!finalTranscript) {
-          updateMicUI('idle', '直接说“几号桌 + 菜名”自动算并记桌', '没收到语音，可以再点一次麦克风');
-        }
+      rec.onend = () => {
+        if (mySessionId !== sessionId) return;
+        destroyRecognitionInstance();
+        finishVoiceSession();
       };
+
+      recognition = rec;
+      return rec;
+    }
+
+    function initSpeechRecognition() {
+      // 改为每次点击麦克风动态新建实例，彻底避免 iOS 复用旧实例卡死
     }
 
     function toggleVoiceInput() {
       if (!SpeechRecognitionAPI) {
-        updateMicUI('idle', '当前环境不支持语音', '请用手机浏览器打开，或直接在下方打字算钱');
+        updateMicUI('idle', '当前环境不支持语音', '请用手机 Safari 打开，或直接在下方打字算钱');
         showToast('当前环境不支持麦克风，可直接打字');
         return;
       }
-      if (!recognition) initSpeechRecognition();
+
       if (state.isListening) {
-        try { recognition.stop(); } catch (e) {}
-      } else {
-        try { recognition.start(); } catch (e) { showToast('请先允许麦克风权限'); }
+        // 用户手动点停止：立即请求结束，若 400ms 内 iOS 没响应则强制收口出结果
+        clearSpeechTimers();
+        const curId = sessionId;
+        try { if (recognition) recognition.stop(); } catch (e) {}
+        manualStopFallbackTimer = setTimeout(() => {
+          if (curId !== sessionId || sessionProcessed) return;
+          destroyRecognitionInstance();
+          finishVoiceSession();
+        }, 400);
+        return;
+      }
+
+      // 开麦前先停掉 TTS 播报，防止 iOS 音频通道冲突导致麦克风卡在聆听中
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+
+      sessionId += 1;
+      const myId = sessionId;
+      sessionResultsMap = new Map();
+      sessionBestText = '';
+      sessionProcessed = false;
+      clearSpeechTimers();
+
+      const rec = createFreshRecognition(myId);
+      try {
+        rec.start();
+      } catch (e) {
+        destroyRecognitionInstance();
+        state.isListening = false;
+        showToast('麦克风启动失败，请再点一次');
       }
     }
 

@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>燃面馆 · 语音报菜算账</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body {
+      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #FAF8F5;
+      color: #1C1917;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.65; }
+      70% { transform: scale(1.3); opacity: 0; }
+      100% { transform: scale(1.3); opacity: 0; }
+    }
+    .mic-pulse::before {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 9999px;
+      background: rgba(200, 62, 43, 0.35);
+      animation: pulseRing 1.35s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- 顶部导航（呼应燃面馆深色顶栏风格） -->
+  <header class="sticky top-0 z-30 bg-[#1F1A17] text-white shadow-sm">
+    <div class="max-w-2xl mx-auto px-3.5 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-[#D94832] text-white font-bold text-sm flex items-center justify-center shrink-0">燃</div>
+        <span class="font-bold text-base truncate">燃面馆</span>
+      </div>
+
+      <!-- 主视图切换：语音报菜 / 15桌看板 -->
+      <div class="inline-flex items-center bg-white/10 rounded-xl p-1 text-xs font-semibold shrink-0">
+        <button id="tab-voice" type="button" data-tab="voice" class="nav-tab px-3 py-1.5 rounded-lg transition">语音报菜</button>
+        <button id="tab-tables" type="button" data-tab="tables" class="nav-tab px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+          <span>15桌看板</span>
+          <span id="badge-active-tables" class="hidden px-1.5 py-0.2 rounded-full bg-amber-400 text-stone-900 text-[10px] font-extrabold">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主内容区 -->
+  <main class="flex-1 max-w-2xl w-full mx-auto px-3.5 py-4 space-y-4">
+    <!-- ==================== 视图 1：语音报菜算钱 ==================== -->
+    <section id="panel-voice" class="space-y-3.5">
+      <!-- 顶部小偏好条 -->
+      <div class="flex items-center justify-between gap-2 px-0.5">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs text-stone-500">记入桌号：</span>
+          <select id="select-target-table" aria-label="指定桌号" class="text-xs font-semibold bg-white border border-stone-200 rounded-lg px-2 py-1 text-stone-800 focus:outline-none focus:border-[#D94832]">
+            <option value="">自动听桌号（不报则仅算钱）</option>
+            <option value="1">1号桌</option>
+            <option value="2">2号桌</option>
+            <option value="3">3号桌</option>
+            <option value="4">4号桌</option>
+            <option value="5">5号桌</option>
+            <option value="6">6号桌</option>
+            <option value="7">7号桌</option>
+            <option value="8">8号桌</option>
+            <option value="9">9号桌</option>
+            <option value="10">10号桌</option>
+            <option value="11">11号桌</option>
+            <option value="12">12号桌</option>
+            <option value="13">13号桌</option>
+            <option value="14">14号桌</option>
+            <option value="15">15号桌</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-toggle-voice-out" type="button" class="p-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 hover:bg-stone-50 transition" title="切换语音播报">
+            <svg id="icon-voice-on" class="w-3.5 h-3.5 text-[#D94832]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+            <svg id="icon-voice-off" class="w-3.5 h-3.5 text-stone-400 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <line x1="22" x2="16" y1="9" y2="15"/>
+              <line x1="16" x2="22" y1="9" y2="15"/>
+            </svg>
+          </button>
+          <div class="inline-flex items-center bg-stone-200/70 rounded-lg p-0.5 text-[11px]">
+            <button id="btn-default-small" type="button" class="px-2 py-0.5 rounded-md font-medium transition">默认小碗</button>
+            <button id="btn-default-large" type="button" class="px-2 py-0.5 rounded-md font-medium transition">默认大碗</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. 本次算钱结果卡片 -->
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden">
+        <div class="px-4 py-3.5 bg-[#1F1A17] text-white flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="result-title" class="text-xs text-stone-300">本次菜品金额</span>
+              <span id="result-table-badge" class="hidden px-2 py-0.5 rounded-full bg-[#D94832] text-white text-[11px] font-bold"></span>
+            </div>
+            <div class="flex items-baseline gap-2 mt-1">
+              <span id="result-total" class="text-3xl font-extrabold text-amber-300 tracking-tight leading-none">¥0</span>
+              <span id="result-count" class="text-xs text-stone-300">0 件</span>
+              <span id="result-table-cum" class="hidden text-xs text-emerald-300 font-medium"></span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-undo-table" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-medium transition">撤销记桌</button>
+            <button id="btn-speak-total" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition">播报</button>
+            <button id="btn-clear-current" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-stone-200 transition">清空</button>
+          </div>
+        </div>
+
+        <!-- 本次明细列表 -->
+        <div id="result-list" class="divide-y divide-stone-100 px-4"></div>
+
+        <!-- 快捷补记到某桌（仅当未报桌号但已算出菜品时显示） -->
+        <div id="assign-table-bar" class="hidden px-4 py-2.5 bg-stone-50 border-t border-stone-100 flex items-center justify-between gap-2">
+          <span class="text-xs text-stone-500">没报桌号，要记到哪一桌吗？</span>
+          <div class="flex items-center gap-1.5">
+            <select id="select-assign-table" aria-label="补记桌号" class="text-xs bg-white border border-stone-300 rounded-lg px-2 py-1 text-stone-800">
+              <option value="1">1号桌</option>
+              <option value="2">2号桌</option>
+              <option value="3">3号桌</option>
+              <option value="4">4号桌</option>
+              <option value="5">5号桌</option>
+              <option value="6">6号桌</option>
+              <option value="7">7号桌</option>
+              <option value="8">8号桌</option>
+              <option value="9">9号桌</option>
+              <option value="10">10号桌</option>
+              <option value="11">11号桌</option>
+              <option value="12">12号桌</option>
+              <option value="13">13号桌</option>
+              <option value="14">14号桌</option>
+              <option value="15">15号桌</option>
+            </select>
+            <button id="btn-assign-now" type="button" class="px-2.5 py-1 rounded-lg bg-[#D94832] hover:bg-[#B83825] text-white text-xs font-semibold transition">记入此桌</button>
+          </div>
+        </div>
+
+        <!-- 未识别提示 -->
+        <div id="unrecognized-bar" class="hidden px-4 py-2 bg-amber-50 border-t border-amber-200 text-xs text-amber-800"></div>
+      </div>
+
+      <!-- 2. 语音报菜 + 文字修正卡片 -->
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-4 space-y-3.5">
+        <div class="flex flex-col items-center text-center gap-2">
+          <button id="btn-mic" type="button" class="relative w-[84px] h-[84px] rounded-full bg-[#D94832] hover:bg-[#B83825] active:scale-95 text-white flex flex-col items-center justify-center shadow-md transition">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <span id="mic-btn-text" class="text-xs font-semibold mt-0.5">点击报菜</span>
+          </button>
+
+          <div class="space-y-0.5">
+            <div id="mic-status-title" class="text-sm font-semibold text-stone-800">直接说“几号桌 + 菜名”自动算并记桌</div>
+            <p id="mic-status-desc" class="text-xs text-stone-500">例：“3号桌三大碗燃面，两个鸭腿，四碗紫菜蛋花”</p>
+          </div>
+
+          <div id="mic-live-box" class="hidden w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-red-200 text-sm text-stone-800 font-medium"></div>
+        </div>
+
+        <!-- 文本修正框 -->
+        <div class="flex items-stretch gap-2">
+          <input id="input-order-text" type="text" placeholder="听错字可直接在这里改，点右侧重新算" class="flex-1 min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D94832]/25 focus:border-[#D94832]" />
+          <button id="btn-parse-text" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-[#D94832] hover:bg-[#B83825] transition shrink-0">
+            算钱
+          </button>
+        </div>
+
+        <!-- 快捷试报 -->
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="example-chip text-xs px-2.5 py-1 rounded-full bg-stone-100 hover:bg-[#FDF2F0] hover:text-[#D94832] text-stone-600 transition" data-sample="3号桌两大碗龙抄手，3瓶3块的水，两个鸭腿">
+            试：3号桌2大碗龙抄手+3瓶3块的水+2鸭腿
+          </button>
+          <button type="button" class="example-chip text-xs px-2.5 py-1 rounded-full bg-stone-100 hover:bg-[#FDF2F0] hover:text-[#D94832] text-stone-600 transition" data-sample="2号桌两大一小燃面，一瓶果粒橙，两瓶可口可乐">
+            试：2号桌燃面+果粒橙+可乐
+          </button>
+          <button type="button" class="example-chip text-xs px-2.5 py-1 rounded-full bg-stone-100 hover:bg-[#FDF2F0] hover:text-[#D94832] text-stone-600 transition" data-sample="三大一小燃面">
+            试：不报桌号单算
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. 折叠价目表 -->
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden">
+        <button id="btn-toggle-menu" type="button" class="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold text-stone-600 hover:bg-stone-50 transition">
+          <span>查看燃面馆 43 道菜价目表</span>
+          <span id="menu-arrow" class="text-stone-400">展开 ▼</span>
+        </button>
+        <div id="menu-drawer" class="hidden border-t border-stone-100 px-4 py-3 space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：15桌分类看板 ==================== -->
+    <section id="panel-tables" class="hidden space-y-3.5">
+      <!-- 顶部汇总条 -->
+      <div class="bg-white rounded-2xl border border-stone-200/80 px-4 py-3 flex items-center justify-between gap-2 shadow-sm">
+        <div class="flex items-center gap-3 text-xs">
+          <span class="text-stone-500">未结桌数：<strong id="tables-active-count" class="text-stone-900 text-sm">0</strong> 桌</span>
+          <span class="text-stone-300">|</span>
+          <span class="text-stone-500">待收合计：<strong id="tables-unpaid-sum" class="text-[#D94832] text-sm">¥0</strong></span>
+        </div>
+        <button id="btn-clear-all-tables" type="button" class="text-xs font-medium text-stone-500 hover:text-[#D94832] transition">全部清桌</button>
+      </div>
+
+      <!-- 15桌 2列网格 -->
+      <div id="tables-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+    </section>
+  </main>
+
+  <!-- 桌号合账收款详情弹窗 -->
+  <div id="table-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-xl overflow-hidden max-h-[85vh] flex flex-col">
+      <div class="px-5 py-4 bg-[#1F1A17] text-white flex items-center justify-between">
+        <div>
+          <h3 id="tmodal-title" class="text-base font-bold">3号桌 · 消费明细</h3>
+          <p id="tmodal-sub" class="text-xs text-stone-300 mt-0.5">共 0 笔点单</p>
+        </div>
+        <button id="tmodal-close" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white text-sm">✕</button>
+      </div>
+
+      <div id="tmodal-items" class="flex-1 overflow-y-auto divide-y divide-stone-100 px-5 py-2"></div>
+
+      <div class="p-4 bg-[#FAF8F5] border-t border-stone-200 space-y-3">
+        <div class="flex items-baseline justify-between">
+          <span class="text-sm font-bold text-stone-700">本桌应收总计</span>
+          <span id="tmodal-total" class="text-3xl font-extrabold text-[#D94832]">¥0</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="tmodal-add-more" type="button" class="py-2.5 rounded-xl text-sm font-semibold bg-white border border-stone-300 text-stone-700 hover:bg-stone-50 transition">
+            语音加菜
+          </button>
+          <button id="tmodal-settle" type="button" class="py-2.5 rounded-xl text-sm font-bold bg-[#059669] hover:bg-[#047857] text-white shadow-sm transition">
+            确认收款 · 清空本桌
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用确认弹窗（替代 confirm） -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl space-y-4">
+      <div class="space-y-1">
+        <h3 id="cmodal-title" class="text-base font-bold text-stone-900">确认</h3>
+        <p id="cmodal-msg" class="text-sm text-stone-600"></p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="cmodal-cancel" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-100 text-stone-700">取消</button>
+        <button id="cmodal-ok" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#D94832] text-white">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 顶部轻提示 -->
+  <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toast-text" class="px-4 py-1.5 rounded-full bg-stone-900/90 text-white text-xs font-medium shadow-lg whitespace-nowrap"></div>
+  </div>
+
+  <script>
+    // ==================== 1. 燃面馆完整 34 道菜单 ====================
+    const MENU = [
+      // 面食 (9道)
+      { id: 'n_ranmian', name: '燃面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['宜宾燃面', '燃面'] },
+      { id: 'n_dandan', name: '担担面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['担担面'] },
+      { id: 'n_niurou', name: '牛肉面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['红烧牛肉面', '牛肉面'] },
+      { id: 'n_feichang', name: '肥肠面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 15 }, { key: 'large', label: '大碗', price: 18 }], aliases: ['肥肠面'] },
+      { id: 'n_jiding', name: '鸡丁面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['鸡丁面'] },
+      { id: 'n_suancai', name: '酸菜面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['酸菜肉丝面', '酸菜面'] },
+      { id: 'n_zhajiang', name: '炸酱面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['炸酱面'] },
+      { id: 'n_mala', name: '麻辣面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['麻辣小面', '麻辣面'] },
+      { id: 'n_suanla', name: '酸辣面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['酸辣面'] },
+      { id: 'n_longchaoshou', name: '龙抄手', category: '面食', variants: [{ key: 'small', label: '小碗', price: 10 }, { key: 'large', label: '大碗', price: 12 }], aliases: ['龙抄手', '红油抄手', '抄手'] },
+
+      // 米线 (7道)
+      { id: 'm_niurou', name: '牛肉米线', category: '米线', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['牛肉米线'] },
+      { id: 'm_feichang', name: '肥肠米线', category: '米线', variants: [{ key: 'small', label: '小碗', price: 15 }, { key: 'large', label: '大碗', price: 18 }], aliases: ['肥肠米线'] },
+      { id: 'm_jiding', name: '鸡丁米线', category: '米线', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['鸡丁米线'] },
+      { id: 'm_suancai', name: '酸菜米线', category: '米线', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['酸菜米线'] },
+      { id: 'm_zhajiang', name: '炸酱米线', category: '米线', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['炸酱米线'] },
+      { id: 'm_mala', name: '麻辣米线', category: '米线', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['麻辣米线'] },
+      { id: 'm_suanla', name: '酸辣米线', category: '米线', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['酸辣米线'] },
+
+      // 粉条 (7道)
+      { id: 'f_niurou', name: '牛肉粉条', category: '粉条', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['牛肉粉条', '牛肉粉'] },
+      { id: 'f_feichang', name: '肥肠粉条', category: '粉条', variants: [{ key: 'small', label: '小碗', price: 15 }, { key: 'large', label: '大碗', price: 18 }], aliases: ['肥肠粉条', '肥肠粉'] },
+      { id: 'f_jiding', name: '鸡丁粉条', category: '粉条', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['鸡丁粉条', '鸡丁粉'] },
+      { id: 'f_suancai', name: '酸菜粉条', category: '粉条', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['酸菜粉条', '酸菜粉'] },
+      { id: 'f_zhajiang', name: '炸酱粉条', category: '粉条', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['炸酱粉条', '炸酱粉'] },
+      { id: 'f_mala', name: '麻辣粉条', category: '粉条', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['麻辣粉条', '麻辣粉'] },
+      { id: 'f_suanla', name: '酸辣粉条', category: '粉条', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }], aliases: ['酸辣粉条', '酸辣粉'] },
+
+      // 汤 (6道)
+      { id: 't_mijiu_danhua', name: '米酒蛋花', category: '汤', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['米酒蛋花汤', '米酒蛋花', '醪糟蛋花汤', '醪糟蛋花', '米酒鸡蛋'] },
+      { id: 't_zicai_danhua', name: '紫菜蛋花', category: '汤', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['紫菜蛋花汤', '紫菜蛋花', '紫菜汤'] },
+      { id: 't_mijiu_xiaotangyuan', name: '米酒小汤圆(无馅)', category: '汤', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['米酒小汤圆', '醪糟小汤圆', '无馅小汤圆', '无馅汤圆', '小汤圆'] },
+      { id: 't_mijiu_datangyuan', name: '米酒大汤圆(黑芝麻)', category: '汤', variants: [{ key: 'std', label: '标准', price: 6 }], aliases: ['米酒大汤圆', '醪糟大汤圆', '黑芝麻汤圆', '芝麻汤圆', '大汤圆'] },
+      { id: 't_mijiu_hebaodan', name: '米酒荷包蛋', category: '汤', variants: [{ key: 'std', label: '标准', price: 6 }], aliases: ['米酒荷包蛋', '醪糟荷包蛋', '荷包蛋'] },
+      { id: 't_hongzao_yiner', name: '红枣银耳汤(热)', category: '汤', variants: [{ key: 'std', label: '标准', price: 5 }], aliases: ['红枣银耳汤', '银耳红枣汤', '红枣银耳', '银耳汤', '银耳羹'] },
+
+      // 小吃 (5道)
+      { id: 's_xiangchang', name: '川味香肠', category: '小吃', variants: [{ key: 'small', label: '小份', price: 15 }, { key: 'medium', label: '中份', price: 25 }, { key: 'large', label: '大份', price: 30 }], aliases: ['川味香肠', '四川香肠', '香肠', '腊肠'] },
+      { id: 's_yazhen', name: '鸭胗', category: '小吃', variants: [{ key: 'std', label: '标准', price: 10 }], aliases: ['卤鸭胗', '鸭胗'] },
+      { id: 's_yatui', name: '鸭腿', category: '小吃', variants: [{ key: 'std', label: '标准', price: 9 }], aliases: ['卤鸭腿', '鸭腿'] },
+      { id: 's_yachang', name: '鸭肠', category: '小吃', variants: [{ key: 'std', label: '标准', price: 12 }], aliases: ['卤鸭肠', '鸭肠'] },
+      { id: 's_jiandan', name: '煎蛋', category: '小吃', variants: [{ key: 'std', label: '标准', price: 2 }], aliases: ['煎鸡蛋', '煎蛋', '加蛋', '鸡蛋'] },
+
+      // 饮料 (8道)
+      { id: 'd_cola', name: '可口可乐', category: '饮料', variants: [{ key: 'std', label: '标准', price: 3 }], aliases: ['可口可乐', '可乐'] },
+      { id: 'd_nongfu', name: '农夫山泉', category: '饮料', variants: [{ key: 'std', label: '标准', price: 2 }], aliases: ['农夫山泉', '矿泉水', '农夫', '山泉'] },
+      { id: 'd_molimicha', name: '茉莉蜜茶', category: '饮料', variants: [{ key: 'std', label: '标准', price: 3 }], aliases: ['茉莉蜜茶', '茉莉茶', '蜜茶'] },
+      { id: 'd_xueli', name: '冰糖雪梨', category: '饮料', variants: [{ key: 'std', label: '标准', price: 3 }], aliases: ['冰糖雪梨', '雪梨'] },
+      { id: 'd_sprite', name: '雪碧', category: '饮料', variants: [{ key: 'std', label: '标准', price: 3 }], aliases: ['雪碧'] },
+      { id: 'd_suanmei', name: '酸梅汤', category: '饮料', variants: [{ key: 'std', label: '标准', price: 2 }], aliases: ['酸梅汤', '酸梅'] },
+      { id: 'd_binghongcha', name: '冰红茶', category: '饮料', variants: [{ key: 'std', label: '标准', price: 3 }], aliases: ['冰红茶', '红茶'] },
+      { id: 'd_guolicheng', name: '果粒橙', category: '饮料', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['果粒橙', '橙汁'] }
+    ];
+
+    const CATEGORIES = ['面食', '米线', '粉条', '汤', '小吃', '饮料'];
+    const STORAGE_KEY_TABLES = 'rmg_tables_v2';
+
+    // ==================== 2. 状态管理 ====================
+    function createEmptyTables() {
+      const obj = {};
+      for (let i = 1; i <= 15; i++) obj[String(i)] = { batches: 0, items: [] };
+      return obj;
+    }
+
+    const state = {
+      activeTab: 'voice', // 'voice' | 'tables'
+      defaultBowlSize: 'small',
+      voiceOutput: true,
+      menuOpen: false,
+      isListening: false,
+      // 本次算钱结果
+      currentItems: [],
+      currentTable: null, // '1'~'15' or null
+      unrecognized: [],
+      lastCommittedBatch: null, // { table, items } 用于支持“撤销记桌”和改字重算不重复加
+      // 15桌数据
+      tables: createEmptyTables(),
+      modalTableId: null,
+      confirmCallback: null
+    };
+
+    function loadTables() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_TABLES);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          for (let i = 1; i <= 15; i++) {
+            const k = String(i);
+            if (parsed[k] && Array.isArray(parsed[k].items)) {
+              state.tables[k] = { batches: Number(parsed[k].batches) || 0, items: parsed[k].items };
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    function saveTables() {
+      try {
+        localStorage.setItem(STORAGE_KEY_TABLES, JSON.stringify(state.tables));
+      } catch (e) {}
+    }
+
+    // ==================== 3. 强化版语音纠偏 + 桌号提取 + 菜品解析 ====================
+    const ALIAS_INDEX = (() => {
+      const list = [];
+      MENU.forEach(d => d.aliases.forEach(alias => list.push({ alias, dishId: d.id })));
+      list.sort((a, b) => b.alias.length - a.alias.length);
+      return list;
+    })();
+
+    function normalizeAsrText(rawText) {
+      let t = String(rawText || '');
+
+      // 1) 桌号同音词纠偏
+      t = t.replace(/好桌|号座|好座|号坐/g, '号桌');
+
+      // 2) 高频数字同音词纠偏（仅在量词/规格/桌号前触发，避免误伤菜名）
+      const unitLookahead = '(?=[大小中]?(?:碗|份|个|瓶|听|罐|杯|块|元|号桌|号台|号|桌|会|万|晚|完))';
+      const numFixes = [
+        [new RegExp('[丝斯私思司寺死]' + unitLookahead, 'g'), '四'],
+        [new RegExp('[依衣医亿意异已以]' + unitLookahead, 'g'), '一'],
+        [new RegExp('[耳尔儿而]' + unitLookahead, 'g'), '二'],
+        [new RegExp('[凉亮粮良量]' + unitLookahead, 'g'), '两'],
+        [new RegExp('[山散伞删衫]' + unitLookahead, 'g'), '三'],
+        [new RegExp('[午武舞屋无误吴]' + unitLookahead, 'g'), '五'],
+        [new RegExp('[流留刘柳陆]' + unitLookahead, 'g'), '六'],
+        [new RegExp('[期起气齐奇妻漆]' + unitLookahead, 'g'), '七'],
+        [new RegExp('[吧巴把爸拔]' + unitLookahead, 'g'), '八'],
+        [new RegExp('[久旧救纠]' + unitLookahead, 'g'), '九'],
+        [new RegExp('[时实食石市试]' + unitLookahead, 'g'), '十']
+      ];
+      numFixes.forEach(([re, rep]) => { t = t.replace(re, rep); });
+
+      // 3) 量词“碗”常被识别成“会/万/晚/完/玩/网”（如“三大会人面” -> “三大碗燃面”）
+      t = t.replace(/([一二两俩三四五六七八九十\d]+[大小]?)(?:会|万|晚|完|玩|网|往)(?=[^号])/g, '$1碗');
+      t = t.replace(/碗儿/g, '碗').replace(/份儿/g, '份').replace(/个儿/g, '个');
+
+      // 4) 34道菜高频同音错字纠偏（覆盖四川/西南官话及常见 iOS 听写错字）
+      const dishFixes = [
+        [/宜宾人面|宜宾然面|宜宾染面|宜宾软面/g, '宜宾燃面'],
+        [/人面|然面|染面|软面|蓝面|南面|咱面|热面|盐面|干面|年面|难面|烂面|乱面|圆面|元面|原面|远面|软绵|燃绵/g, '燃面'],
+        [/蛋蛋面|丹丹面|淡淡面|单单面|但但面|弹弹面|淡面/g, '担担面'],
+        [/肥常|肥长|飞长|非长|废肠|肥场|回肠|培肠|配常/g, '肥肠'],
+        [/鸡钉|机丁|基丁|积丁|极丁|鸡定|鸡顶/g, '鸡丁'],
+        [/流肉|牛柳|牛油|留肉/g, '牛肉'],
+        [/酸才|蒜菜|三菜|算菜/g, '酸菜'],
+        [/杂酱|榨酱|扎酱|渣酱|家酱/g, '炸酱'],
+        [/麻拉|马拉|马辣|妈辣/g, '麻辣'],
+        [/酸拉|蒜辣|算辣/g, '酸辣'],
+        [/米县|米现|米先|米仙|迷线|密线|米鲜|米馅/g, '米线'],
+        [/粉桃|分条|粉调|粉挑|粉跳/g, '粉条'],
+        [/米就蛋花|美酒蛋花|米酒淡花|米酒单花/g, '米酒蛋花'],
+        [/子菜蛋花|自菜蛋花|紫菜蛋汤|紫菜单花|只菜蛋花/g, '紫菜蛋花'],
+        [/小汤园|小糖圆|小唐圆|小汤元/g, '小汤圆'],
+        [/大汤园|大糖圆|大唐圆|大汤元/g, '大汤圆'],
+        [/和包蛋|合包蛋|河包蛋|核包蛋/g, '荷包蛋'],
+        [/红早银耳|红枣婴儿|红枣音耳|银儿汤|婴儿汤|红枣银儿/g, '红枣银耳汤'],
+        [/穿味香肠|传味香肠|川味相场|香长|相肠|箱肠|乡肠/g, '川味香肠'],
+        [/鸭珍|鸭真|鸭针|鸭肫|压针|雅珍|牙珍|亚珍/g, '鸭胗'],
+        [/压腿|牙腿|雅腿|亚腿|呀腿/g, '鸭腿'],
+        [/压长|牙长|雅肠|鸭长|鸭场|鸭常|亚肠/g, '鸭肠'],
+        [/间蛋|尖蛋|坚蛋|简蛋|建蛋|兼蛋|剪蛋|减蛋|见蛋/g, '煎蛋'],
+        [/龙超手|龙朝手|龙吵手|龙炒手|农抄手/g, '龙抄手'],
+        [/莫莉蜜茶|茉莉米茶|莫丽蜜茶|魔力蜜茶/g, '茉莉蜜茶'],
+        [/冰糖雪理|冰堂雪梨/g, '冰糖雪梨'],
+        [/雪必|雪闭|血碧|学碧/g, '雪碧'],
+        [/果力橙|果利橙|国力橙|果粒城|果粒成/g, '果粒橙'],
+        [/酸美汤|酸没汤/g, '酸梅汤'],
+        [/冰红查|兵红茶/g, '冰红茶'],
+        [/农夫山全|农夫三泉/g, '农夫山泉'],
+        [/([一二两俩三四五六七八九十\d]+)(?:平|屏|评|凭)(?=[一二两俩三四五六七八九十\d]*(?:块|快|元|可乐|雪碧|农夫|红茶|雪梨|果粒橙|酸梅|茉莉))/g, '$1瓶'],
+        [/([一二两俩三四五六七八九十\d]+)快(?=的?(?:水|饮料|喝的|饮品))/g, '$1块']
+      ];
+      dishFixes.forEach(([re, rep]) => { t = t.replace(re, rep); });
+
+      return t;
+    }
+
+    function parseChineseNumber(str) {
+      if (!str) return null;
+      const clean = str.trim();
+      if (/^\d+$/.test(clean)) return parseInt(clean, 10);
+      const digitMap = { '零': 0, '一': 1, '二': 2, '两': 2, '俩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+      if (clean === '十') return 10;
+      if (clean.includes('十')) {
+        const parts = clean.split('十');
+        const tens = parts[0] === '' ? 1 : (digitMap[parts[0]] ?? null);
+        const ones = parts[1] === '' ? 0 : (digitMap[parts[1]] ?? null);
+        if (tens === null || ones === null) return null;
+        return tens * 10 + ones;
+      }
+      if (clean.length === 1 && digitMap[clean] !== undefined) return digitMap[clean];
+      return null;
+    }
+
+    function extractTableFromText(normalizedText) {
+      // 匹配“3号桌”“三号桌”“12号桌”“5桌”“8号台”“给3号桌”等
+      const re = /(?:给)?([一二三四五六七八九十]{1,3}|\d{1,2})\s*(?:号桌|号台|号|桌)(?:要了|要|点了|点|加了|加|来)?/;
+      const m = normalizedText.match(re);
+      if (!m) return { tableNum: null, cleanedText: normalizedText };
+      const num = parseChineseNumber(m[1]);
+      if (num && num >= 1 && num <= 15) {
+        const cleaned = normalizedText.replace(m[0], '|');
+        return { tableNum: String(num), cleanedText: cleaned };
+      }
+      return { tableNum: null, cleanedText: normalizedText };
+    }
+
+    function getDishById(id) {
+      if (typeof id === 'string' && id.startsWith('dyn_drink_')) {
+        const price = parseFloat(id.slice('dyn_drink_'.length));
+        if (!isNaN(price) && price > 0) {
+          const pLabel = Number.isInteger(price) ? String(price) : price.toFixed(1);
+          return {
+            id,
+            name: `水/饮料(${pLabel}元)`,
+            category: '饮料',
+            variants: [{ key: 'std', label: '标准', price }]
+          };
+        }
+      }
+      return MENU.find(d => d.id === id);
+    }
+
+    function extractDynamicDrinks(text) {
+      const ops = [];
+      let remaining = text;
+
+      // 格式1：3瓶3块的水 / 两瓶4块钱的饮料 / 3瓶3元水
+      const re1 = /([一二两俩三四五六七八九十]{1,3}|\d+)\s*(?:瓶|听|罐|杯|个)\s*([一二两俩三四五六七八九十]{1,3}|\d+)\s*(?:块钱|块|元)(?:的)?(?:水|饮料|喝的|饮品)?/g;
+      remaining = remaining.replace(re1, (match, qStr, pStr) => {
+        const qty = parseChineseNumber(qStr);
+        const price = parseChineseNumber(pStr);
+        if (qty && qty > 0 && price && price > 0) {
+          ops.push({ dishId: 'dyn_drink_' + price, variantKey: 'std', qty });
+          return '|';
+        }
+        return match;
+      });
+
+      // 格式2：3块的水3瓶 / 四块钱的饮料两瓶
+      const re2 = /([一二两俩三四五六七八九十]{1,3}|\d+)\s*(?:块钱|块|元)(?:的)?(?:水|饮料|喝的|饮品)\s*([一二两俩三四五六七八九十]{1,3}|\d+)\s*(?:瓶|听|罐|杯|个)?/g;
+      remaining = remaining.replace(re2, (match, pStr, qStr) => {
+        const price = parseChineseNumber(pStr);
+        const qty = parseChineseNumber(qStr);
+        if (qty && qty > 0 && price && price > 0) {
+          ops.push({ dishId: 'dyn_drink_' + price, variantKey: 'std', qty });
+          return '|';
+        }
+        return match;
+      });
+
+      // 格式3：单瓶未说数量，如“3块的水”“四块钱的饮料”
+      const re3 = /([一二两俩三四五六七八九十]{1,3}|\d+)\s*(?:块钱|块|元)(?:的)?(?:水|饮料|喝的|饮品)/g;
+      remaining = remaining.replace(re3, (match, pStr) => {
+        const price = parseChineseNumber(pStr);
+        if (price && price > 0) {
+          ops.push({ dishId: 'dyn_drink_' + price, variantKey: 'std', qty: 1 });
+          return '|';
+        }
+        return match;
+      });
+
+      return { drinkOps: ops, remaining };
+    }
+
+    function resolveVariantKey(dish, sizeHint) {
+      if (!dish) return 'std';
+      if (dish.variants.length === 1) return dish.variants[0].key;
+      if (sizeHint === 'large' && dish.variants.some(v => v.key === 'large')) return 'large';
+      if (sizeHint === 'medium' && dish.variants.some(v => v.key === 'medium')) return 'medium';
+      if (sizeHint === 'small' && dish.variants.some(v => v.key === 'small')) return 'small';
+      if (dish.id === 's_xiangchang') return 'small';
+      return state.defaultBowlSize;
+    }
+
+    function extractComboSizes(text) {
+      const numRe = '[一二两俩三四五六七八九十\\d]+';
+      const re = new RegExp(`(${numRe})(大|小)(?:碗|份)?(?:和|加)?(${numRe})(大|小)(?:碗|份)?`);
+      const m = text.match(re);
+      if (!m) return null;
+      const q1 = parseChineseNumber(m[1]);
+      const q2 = parseChineseNumber(m[3]);
+      if (!q1 || !q2) return null;
+      return [
+        { sizeHint: m[2] === '大' ? 'large' : 'small', qty: q1 },
+        { sizeHint: m[4] === '大' ? 'large' : 'small', qty: q2 }
+      ];
+    }
+
+    function extractSingleModifier(text, preferLast = true) {
+      if (!text) return { qty: null, sizeHint: null };
+      let sizeHint = null;
+      if (/大碗|大份|大/.test(text)) sizeHint = 'large';
+      else if (/中份|中碗|中/.test(text)) sizeHint = 'medium';
+      else if (/小碗|小份|小/.test(text)) sizeHint = 'small';
+
+      let qty = null;
+      const allNums = text.match(/([一二两俩三四五六七八九十]{1,3}|\d+)/g);
+      if (allNums && allNums.length > 0) {
+        // 前缀里优先取离菜名最近的最后一个数字，防止前面未识别的杂字数字干扰
+        const picked = preferLast ? allNums[allNums.length - 1] : allNums[0];
+        qty = parseChineseNumber(picked);
+      }
+      return { qty, sizeHint };
+    }
+
+    function findDishMatchesInChunk(chunk) {
+      const matches = [];
+      let pos = 0;
+      while (pos < chunk.length) {
+        let found = null;
+        for (let i = 0; i < ALIAS_INDEX.length; i++) {
+          const item = ALIAS_INDEX[i];
+          if (chunk.startsWith(item.alias, pos)) {
+            found = { start: pos, end: pos + item.alias.length, alias: item.alias, dishId: item.dishId };
+            break;
+          }
+        }
+        if (found) {
+          matches.push(found);
+          pos = found.end;
+        } else {
+          pos++;
+        }
+      }
+      return matches;
+    }
+
+    function parseSpokenOrder(rawText) {
+      const norm = normalizeAsrText(rawText);
+      const { tableNum, cleanedText } = extractTableFromText(norm);
+      const { drinkOps, remaining } = extractDynamicDrinks(cleanedText);
+
+      const normalized = remaining
+        .replace(/[，,、。；;!！?？\n\r\t]+/g, '|')
+        .replace(/(?:再加上|还有|外加|以及|然后|加上|再加|再来|还要|再要)/g, '|');
+
+      const chunks = normalized.split('|').map(s => s.trim()).filter(Boolean);
+      const parsedOps = [...drinkOps];
+      const unrecognized = [];
+
+      chunks.forEach(chunk => {
+        if (/^(一共|总共|结账|算账|买单|老板|你好|谢谢|这些|就这些|没了|好了|差不多|吧|呢|啊|要了|点了)$/.test(chunk)) {
+          return;
+        }
+        const matches = findDishMatchesInChunk(chunk);
+        if (matches.length === 0) {
+          if (chunk.length >= 2 && !/^(一个|一份|一碗|两个|两份|两碗|来个|来份|来碗)$/.test(chunk)) {
+            unrecognized.push(chunk);
+          }
+          return;
+        }
+
+        let cursor = 0;
+        const segments = matches.map((m, idx) => {
+          const prefix = chunk.slice(cursor, m.start);
+          const nextStart = idx + 1 < matches.length ? matches[idx + 1].start : chunk.length;
+          const after = chunk.slice(m.end, nextStart);
+          cursor = m.end;
+          return { match: m, prefix, after };
+        });
+
+        for (let i = 0; i < segments.length; i++) {
+          const seg = segments[i];
+          const dish = getDishById(seg.match.dishId);
+          const hasNext = i + 1 < segments.length;
+          const prefixCombo = dish.variants.length > 1 ? extractComboSizes(seg.prefix) : null;
+          const prefixMod = extractSingleModifier(seg.prefix, true);
+          let suffixText = '';
+
+          if (!hasNext) {
+            suffixText = seg.after;
+          } else if (seg.after) {
+            const alreadyHasQty = Boolean(prefixCombo) || prefixMod.qty !== null;
+            if (!alreadyHasQty) {
+              const sufRe = /^(?:(?:[*×xX]\s*\d+)|(?:(?:大|中|小)(?:碗|份)?\s*(?:[*×xX]?\s*[一二两俩三四五六七八九十\d]+(?:碗|份|个)?)?)|(?:\d+(?:碗|份|个)?))/;
+              const sm = seg.after.match(sufRe);
+              if (sm && sm[0].length > 0) {
+                const isLikelyNextPrefix = /^[一二两俩三四五六七八九十\d]+(?:大|中|小)?(?:碗|份|个)/.test(seg.after);
+                if (!isLikelyNextPrefix) {
+                  suffixText = sm[0];
+                  segments[i + 1].prefix = seg.after.slice(sm[0].length);
+                } else {
+                  segments[i + 1].prefix = seg.after;
+                }
+              } else {
+                segments[i + 1].prefix = seg.after;
+              }
+            } else {
+              segments[i + 1].prefix = seg.after;
+            }
+          }
+
+          const suffixCombo = dish.variants.length > 1 ? extractComboSizes(suffixText) : null;
+          const suffixMod = extractSingleModifier(suffixText, false);
+
+          if (prefixCombo || suffixCombo) {
+            (prefixCombo || suffixCombo).forEach(c => {
+              parsedOps.push({ dishId: dish.id, variantKey: resolveVariantKey(dish, c.sizeHint), qty: c.qty });
+            });
+          } else {
+            const sizeHint = prefixMod.sizeHint || suffixMod.sizeHint;
+            const qty = prefixMod.qty ?? suffixMod.qty ?? 1;
+            parsedOps.push({ dishId: dish.id, variantKey: resolveVariantKey(dish, sizeHint), qty: Math.max(1, qty) });
+          }
+        }
+      });
+
+      return { tableNum, parsedOps, unrecognized };
+    }
+
+    function scoreTranscriptForMenu(text) {
+      const { tableNum, parsedOps, unrecognized } = parseSpokenOrder(text);
+      const matchedQty = parsedOps.reduce((sum, op) => sum + op.qty, 0);
+      return (tableNum ? 6 : 0) + parsedOps.length * 10 + matchedQty - unrecognized.length * 2;
+    }
+
+    // ==================== 4. 本次算钱 + 桌号记账逻辑 ====================
+    function calcListTotals(items) {
+      let total = 0;
+      let count = 0;
+      items.forEach(item => {
+        const dish = getDishById(item.dishId);
+        if (!dish) return;
+        const v = dish.variants.find(x => x.key === item.variantKey) || dish.variants[0];
+        total += v.price * item.qty;
+        count += item.qty;
+      });
+      return { total, count };
+    }
+
+    function addItemsToTable(tableId, items) {
+      const t = state.tables[tableId];
+      if (!t || !items.length) return;
+      items.forEach(op => {
+        const existing = t.items.find(it => it.dishId === op.dishId && it.variantKey === op.variantKey);
+        if (existing) existing.qty += op.qty;
+        else t.items.push({ dishId: op.dishId, variantKey: op.variantKey, qty: op.qty });
+      });
+      t.batches += 1;
+      saveTables();
+    }
+
+    function rollbackBatchFromTable(batch) {
+      if (!batch || !batch.table) return;
+      const t = state.tables[batch.table];
+      if (!t) return;
+      batch.items.forEach(op => {
+        const idx = t.items.findIndex(it => it.dishId === op.dishId && it.variantKey === op.variantKey);
+        if (idx !== -1) {
+          t.items[idx].qty -= op.qty;
+          if (t.items[idx].qty <= 0) t.items.splice(idx, 1);
+        }
+      });
+      t.batches = Math.max(0, t.batches - 1);
+      if (t.items.length === 0) t.batches = 0;
+      saveTables();
+    }
+
+    function processOrderInput(rawText, fromVoice = false, isCorrection = false) {
+      const trimmed = (rawText || '').trim();
+      if (!trimmed) {
+        showToast('请先报菜名或输入菜名');
+        return;
+      }
+
+      // 如果是修改刚才识别的文字重算，先自动撤销刚才记入桌子的那笔，避免重复累加
+      if (isCorrection && state.lastCommittedBatch) {
+        rollbackBatchFromTable(state.lastCommittedBatch);
+        state.lastCommittedBatch = null;
+      }
+
+      const { tableNum, parsedOps, unrecognized } = parseSpokenOrder(trimmed);
+      const manualTable = document.getElementById('select-target-table').value || null;
+      const targetTable = tableNum || manualTable;
+
+      // 合并本次明细
+      const merged = [];
+      parsedOps.forEach(op => {
+        const ex = merged.find(it => it.dishId === op.dishId && it.variantKey === op.variantKey);
+        if (ex) ex.qty += op.qty;
+        else merged.push({ dishId: op.dishId, variantKey: op.variantKey, qty: op.qty });
+      });
+
+      state.currentItems = merged;
+      state.currentTable = targetTable;
+      state.unrecognized = unrecognized;
+      state.lastCommittedBatch = null;
+
+      if (merged.length === 0) {
+        renderCurrentResult();
+        renderTablesGrid();
+        showToast('没识别出菜单里的菜，可以直接改文字再点算钱');
+        return;
+      }
+
+      const { total } = calcListTotals(merged);
+
+      if (targetTable) {
+        const cloned = merged.map(x => ({ ...x }));
+        addItemsToTable(targetTable, cloned);
+        state.lastCommittedBatch = { table: targetTable, items: cloned };
+        const tableTotals = calcListTotals(state.tables[targetTable].items);
+        if (state.voiceOutput && fromVoice) {
+          speakText(`${targetTable}号桌，本次${formatMoney(total)}元，本桌共${formatMoney(tableTotals.total)}元`);
+        }
+        showToast(`已记入 ${targetTable}号桌（本次 ¥${formatMoney(total)}）`);
+      } else {
+        if (state.voiceOutput && fromVoice) {
+          speakText(`一共${formatMoney(total)}元`);
+        }
+      }
+
+      renderCurrentResult();
+      renderTablesGrid();
+    }
+
+    function syncCurrentEditToTable(mutatorFn) {
+      // 如果本次明细已经记入某桌，先撤销旧批次 -> 修改本次明细 -> 再写回该桌，保持完全同步
+      const committedTable = state.lastCommittedBatch ? state.lastCommittedBatch.table : null;
+      if (state.lastCommittedBatch) {
+        rollbackBatchFromTable(state.lastCommittedBatch);
+        state.lastCommittedBatch = null;
+      }
+      mutatorFn();
+      if (committedTable && state.currentItems.length > 0) {
+        const cloned = state.currentItems.map(x => ({ ...x }));
+        addItemsToTable(committedTable, cloned);
+        state.lastCommittedBatch = { table: committedTable, items: cloned };
+      }
+      renderCurrentResult();
+      renderTablesGrid();
+    }
+
+    // ==================== 5. 语音识别（防 iOS 重复触发 + 多候选优选） ====================
+    let recognition = null;
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SpeechGrammarListAPI = window.SpeechGrammarList || window.webkitSpeechGrammarList;
+
+    let sessionResultsMap = new Map();
+    let sessionBestText = '';
+    let sessionProcessed = false;
+
+    function pickBestAlternative(resultList) {
+      let bestText = resultList[0] ? resultList[0].transcript : '';
+      let bestScore = -999;
+      for (let j = 0; j < resultList.length; j++) {
+        const cand = resultList[j].transcript || '';
+        const sc = scoreTranscriptForMenu(cand);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestText = cand;
+        }
+      }
+      return bestText;
+    }
+
+    function buildSessionTranscript() {
+      const parts = [];
+      const keys = Array.from(sessionResultsMap.keys()).sort((a, b) => a - b);
+      keys.forEach(k => {
+        const txt = (sessionResultsMap.get(k) || '').trim();
+        if (txt) {
+          if (parts.length > 0 && txt.startsWith(parts[parts.length - 1])) {
+            parts[parts.length - 1] = txt;
+          } else if (parts.length === 0 || parts[parts.length - 1] !== txt) {
+            parts.push(txt);
+          }
+        }
+      });
+      return parts.join('，');
+    }
+
+    function initSpeechRecognition() {
+      if (!SpeechRecognitionAPI) return;
+      recognition = new SpeechRecognitionAPI();
+      recognition.lang = 'zh-CN';
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 5;
+
+      if (SpeechGrammarListAPI) {
+        try {
+          const words = [];
+          for (let i = 1; i <= 15; i++) words.push(i + '号桌');
+          MENU.forEach(d => {
+            words.push(d.name.replace(/\(.*?\)/g, ''));
+            d.aliases.forEach(a => words.push(a));
+          });
+          const grammar = '#JSGF V1.0; grammar dishes; public <dish> = ' + Array.from(new Set(words)).join(' | ') + ' ;';
+          const list = new SpeechGrammarListAPI();
+          list.addFromString(grammar, 1);
+          recognition.grammars = list;
+        } catch (e) {}
+      }
+
+      recognition.onstart = () => {
+        state.isListening = true;
+        sessionResultsMap = new Map();
+        sessionBestText = '';
+        sessionProcessed = false;
+        updateMicUI('listening', '正在听您报菜名...', '可以说“3号桌三大碗燃面，两个鸭腿”，说完自动算');
+        const liveBox = document.getElementById('mic-live-box');
+        liveBox.textContent = '聆听中...';
+        liveBox.classList.remove('hidden');
+      };
+
+      recognition.onresult = (event) => {
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          const chosen = res.isFinal ? pickBestAlternative(res) : (res[0] ? res[0].transcript : '');
+          sessionResultsMap.set(i, chosen);
+        }
+        sessionBestText = buildSessionTranscript();
+        const liveBox = document.getElementById('mic-live-box');
+        liveBox.textContent = sessionBestText || '聆听中...';
+        if (sessionBestText) {
+          document.getElementById('input-order-text').value = sessionBestText;
+        }
+      };
+
+      recognition.onerror = (event) => {
+        state.isListening = false;
+        const reason = event.error === 'no-speech'
+          ? '刚才没听到声音，点麦克风再试一次吧'
+          : '麦克风未开启，可以直接在下方输入框打字算钱';
+        updateMicUI('idle', '直接说“几号桌 + 菜名”自动算并记桌', reason);
+        document.getElementById('mic-live-box').classList.add('hidden');
+      };
+
+      recognition.onend = () => {
+        state.isListening = false;
+        const finalTranscript = sessionBestText.trim();
+        if (finalTranscript && !sessionProcessed) {
+          sessionProcessed = true;
+          document.getElementById('input-order-text').value = finalTranscript;
+          processOrderInput(finalTranscript, true, false);
+          updateMicUI('idle', '点麦克风继续报下一单', '若有个别听错的字，直接在下方改字后点“算钱”即可自动覆盖修正');
+        } else if (!finalTranscript) {
+          updateMicUI('idle', '直接说“几号桌 + 菜名”自动算并记桌', '没收到语音，可以再点一次麦克风');
+        }
+      };
+    }
+
+    function toggleVoiceInput() {
+      if (!SpeechRecognitionAPI) {
+        updateMicUI('idle', '当前环境不支持语音', '请用手机浏览器打开，或直接在下方打字算钱');
+        showToast('当前环境不支持麦克风，可直接打字');
+        return;
+      }
+      if (!recognition) initSpeechRecognition();
+      if (state.isListening) {
+        try { recognition.stop(); } catch (e) {}
+      } else {
+        try { recognition.start(); } catch (e) { showToast('请先允许麦克风权限'); }
+      }
+    }
+
+    function updateMicUI(mode, title, desc) {
+      const btn = document.getElementById('btn-mic');
+      const btnText = document.getElementById('mic-btn-text');
+      document.getElementById('mic-status-title').textContent = title;
+      document.getElementById('mic-status-desc').textContent = desc;
+      if (mode === 'listening') {
+        btn.classList.add('mic-pulse', 'bg-red-600');
+        btnText.textContent = '停止收音';
+      } else {
+        btn.classList.remove('mic-pulse', 'bg-red-600');
+        btnText.textContent = '点击报菜';
+      }
+    }
+
+    function speakText(text) {
+      if (!('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'zh-CN';
+        utter.rate = 1.05;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    // ==================== 6. UI 渲染 ====================
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatMoney(num) {
+      const n = Number(num) || 0;
+      return Number.isInteger(n) ? String(n) : n.toFixed(1);
+    }
+
+    function renderTabs() {
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = 'nav-tab px-3 py-1.5 rounded-lg transition flex items-center gap-1 ' +
+          (active ? 'bg-[#D94832] text-white shadow-sm' : 'text-stone-300 hover:text-white');
+      });
+      document.getElementById('panel-voice').classList.toggle('hidden', state.activeTab !== 'voice');
+      document.getElementById('panel-tables').classList.toggle('hidden', state.activeTab !== 'tables');
+    }
+
+    function renderPrefs() {
+      const activeCls = 'bg-white text-stone-900 shadow-sm';
+      const inactiveCls = 'text-stone-500 hover:text-stone-800';
+      document.getElementById('btn-default-small').className = 'px-2 py-0.5 rounded-md font-medium transition ' + (state.defaultBowlSize === 'small' ? activeCls : inactiveCls);
+      document.getElementById('btn-default-large').className = 'px-2 py-0.5 rounded-md font-medium transition ' + (state.defaultBowlSize === 'large' ? activeCls : inactiveCls);
+      document.getElementById('icon-voice-on').classList.toggle('hidden', !state.voiceOutput);
+      document.getElementById('icon-voice-off').classList.toggle('hidden', state.voiceOutput);
+    }
+
+    function renderCurrentResult() {
+      const { total, count } = calcListTotals(state.currentItems);
+      document.getElementById('result-total').textContent = `¥${formatMoney(total)}`;
+      document.getElementById('result-count').textContent = `${count} 件`;
+
+      const tableBadge = document.getElementById('result-table-badge');
+      const tableCum = document.getElementById('result-table-cum');
+      const undoBtn = document.getElementById('btn-undo-table');
+      const assignBar = document.getElementById('assign-table-bar');
+
+      if (state.currentTable && state.lastCommittedBatch) {
+        const tTotal = calcListTotals(state.tables[state.currentTable].items).total;
+        tableBadge.textContent = `已记入 ${state.currentTable}号桌`;
+        tableBadge.classList.remove('hidden');
+        tableCum.textContent = `本桌共 ¥${formatMoney(tTotal)}`;
+        tableCum.classList.remove('hidden');
+        undoBtn.classList.remove('hidden');
+        assignBar.classList.add('hidden');
+      } else {
+        tableBadge.classList.add('hidden');
+        tableCum.classList.add('hidden');
+        undoBtn.classList.add('hidden');
+        assignBar.classList.toggle('hidden', state.currentItems.length === 0);
+      }
+
+      const listEl = document.getElementById('result-list');
+      if (state.currentItems.length === 0) {
+        listEl.innerHTML = `
+          <div class="py-6 text-center text-xs text-stone-400">
+            点下方红色麦克风，说“3号桌三大碗燃面，两个鸭腿”即可自动算钱并记入对应桌号
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = state.currentItems.map((item, idx) => {
+          const dish = getDishById(item.dishId);
+          if (!dish) return '';
+          const v = dish.variants.find(x => x.key === item.variantKey) || dish.variants[0];
+          const lineTotal = v.price * item.qty;
+          const variantBtn = dish.variants.length > 1
+            ? `<button type="button" data-cycle-var="${idx}" class="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-medium">${v.label} ⇄</button>`
+            : `<span class="text-[11px] text-stone-400">¥${v.price}</span>`;
+          return `
+            <div class="py-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span class="text-sm font-semibold text-stone-900">${escapeHtml(dish.name)}</span>
+                ${variantBtn}
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50">
+                  <button type="button" data-qty-dec="${idx}" class="w-6 h-6 flex items-center justify-center text-stone-600 hover:bg-stone-200 rounded-l-lg font-bold">-</button>
+                  <span class="w-6 text-center text-xs font-bold text-stone-900">${item.qty}</span>
+                  <button type="button" data-qty-inc="${idx}" class="w-6 h-6 flex items-center justify-center text-stone-600 hover:bg-stone-200 rounded-r-lg font-bold">+</button>
+                </div>
+                <span class="w-12 text-right text-sm font-bold text-[#D94832]">¥${formatMoney(lineTotal)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const unrecEl = document.getElementById('unrecognized-bar');
+      if (state.unrecognized.length > 0) {
+        unrecEl.textContent = `未识别片段（可在下方改字重算）：${state.unrecognized.join('、')}`;
+        unrecEl.classList.remove('hidden');
+      } else {
+        unrecEl.classList.add('hidden');
+      }
+    }
+
+    function renderTablesGrid() {
+      let activeCount = 0;
+      let unpaidSum = 0;
+      const cards = [];
+
+      for (let i = 1; i <= 15; i++) {
+        const id = String(i);
+        const t = state.tables[id];
+        const { total } = calcListTotals(t.items);
+        const hasOrder = t.items.length > 0;
+        if (hasOrder) {
+          activeCount++;
+          unpaidSum += total;
+        }
+
+        if (hasOrder) {
+          const preview = t.items.slice(0, 2).map(it => {
+            const d = getDishById(it.dishId);
+            const v = d.variants.find(x => x.key === it.variantKey) || d.variants[0];
+            return `${d.name}${d.variants.length > 1 ? '(' + v.label + ')' : ''}×${it.qty}`;
+          }).join('、') + (t.items.length > 2 ? '…' : '');
+
+          cards.push(`
+            <div class="rounded-2xl bg-[#FFF6F5] border border-red-200 p-3.5 shadow-sm flex flex-col justify-between gap-2.5">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-base font-extrabold text-[#B83825]">${id}号桌</span>
+                  <span class="px-2 py-0.5 rounded-full bg-[#D94832] text-white text-[10px] font-bold">${Math.max(1, t.batches)}单未结</span>
+                </div>
+                <div class="text-base font-extrabold text-[#D94832] mt-1.5">应收 ¥${formatMoney(total)}</div>
+                <div class="text-[11px] text-stone-500 mt-1 line-clamp-1">${escapeHtml(preview)}</div>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                <button type="button" data-table-voice="${id}" class="py-1.5 rounded-lg text-xs font-semibold bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 transition">语音加菜</button>
+                <button type="button" data-table-settle="${id}" class="py-1.5 rounded-lg text-xs font-bold bg-[#059669] hover:bg-[#047857] text-white transition">合账收款</button>
+              </div>
+            </div>
+          `);
+        } else {
+          cards.push(`
+            <div class="rounded-2xl bg-white border border-stone-200/80 p-3.5 shadow-sm flex flex-col justify-between gap-3">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-base font-bold text-stone-900">${id}号桌</span>
+                  <span class="px-2 py-0.5 rounded-full bg-stone-100 text-stone-400 text-[10px] font-semibold">空闲</span>
+                </div>
+                <div class="text-xs text-stone-400 mt-2">暂无消费</div>
+              </div>
+              <button type="button" data-table-voice="${id}" class="w-full py-1.5 rounded-lg text-xs font-semibold bg-white border border-stone-200 text-stone-700 hover:border-[#D94832] hover:text-[#D94832] transition">
+                语音报菜
+              </button>
+            </div>
+          `);
+        }
+      }
+
+      document.getElementById('tables-grid').innerHTML = cards.join('');
+      document.getElementById('tables-active-count').textContent = String(activeCount);
+      document.getElementById('tables-unpaid-sum').textContent = `¥${formatMoney(unpaidSum)}`;
+
+      const badge = document.getElementById('badge-active-tables');
+      badge.textContent = String(activeCount);
+      badge.classList.toggle('hidden', activeCount === 0);
+    }
+
+    function openTableModal(tableId) {
+      state.modalTableId = tableId;
+      renderTableModal();
+      const modal = document.getElementById('table-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeTableModal() {
+      state.modalTableId = null;
+      const modal = document.getElementById('table-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderTableModal() {
+      const id = state.modalTableId;
+      if (!id) return;
+      const t = state.tables[id];
+      const { total } = calcListTotals(t.items);
+      document.getElementById('tmodal-title').textContent = `${id}号桌 · 消费明细`;
+      document.getElementById('tmodal-sub').textContent = t.items.length ? `累计 ${Math.max(1, t.batches)} 次报菜` : '暂无消费';
+      document.getElementById('tmodal-total').textContent = `¥${formatMoney(total)}`;
+
+      const itemsEl = document.getElementById('tmodal-items');
+      if (t.items.length === 0) {
+        itemsEl.innerHTML = `<div class="py-8 text-center text-xs text-stone-400">本桌已清空</div>`;
+      } else {
+        itemsEl.innerHTML = t.items.map((item, idx) => {
+          const d = getDishById(item.dishId);
+          const v = d.variants.find(x => x.key === item.variantKey) || d.variants[0];
+          return `
+            <div class="py-3 flex items-center justify-between gap-2">
+              <div>
+                <div class="text-sm font-semibold text-stone-900">${escapeHtml(d.name)}${d.variants.length > 1 ? ` <span class="text-xs text-amber-700 font-medium">(${v.label})</span>` : ''}</div>
+                <div class="text-xs text-stone-400">单价 ¥${v.price}</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50">
+                  <button type="button" data-tm-dec="${idx}" class="w-6 h-6 flex items-center justify-center text-stone-600 font-bold">-</button>
+                  <span class="w-6 text-center text-xs font-bold">${item.qty}</span>
+                  <button type="button" data-tm-inc="${idx}" class="w-6 h-6 flex items-center justify-center text-stone-600 font-bold">+</button>
+                </div>
+                <span class="w-12 text-right text-sm font-bold text-[#D94832]">¥${formatMoney(v.price * item.qty)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderMenuDrawer() {
+      const drawer = document.getElementById('menu-drawer');
+      drawer.innerHTML = CATEGORIES.map(cat => {
+        const dishes = MENU.filter(d => d.category === cat);
+        const rows = dishes.map(d => {
+          const priceStr = d.variants.length > 1
+            ? d.variants.map(v => `${v.label}¥${v.price}`).join(' / ')
+            : `¥${d.variants[0].price}`;
+          return `<div class="flex items-center justify-between text-xs py-1 border-b border-stone-50 last:border-b-0"><span class="text-stone-700 font-medium">${escapeHtml(d.name)}</span><span class="text-stone-500">${priceStr}</span></div>`;
+        }).join('');
+        return `<div><div class="text-[11px] font-bold text-stone-400 mb-1">${cat}（${dishes.length}道）</div><div>${rows}</div></div>`;
+      }).join('');
+    }
+
+    function openConfirm(title, msg, onOk) {
+      document.getElementById('cmodal-title').textContent = title;
+      document.getElementById('cmodal-msg').textContent = msg;
+      state.confirmCallback = onOk;
+      const m = document.getElementById('confirm-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeConfirm() {
+      state.confirmCallback = null;
+      const m = document.getElementById('confirm-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-text').textContent = msg;
+      box.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('opacity-0'), 2200);
+    }
+
+    // ==================== 7. 事件绑定 ====================
+    function bindEvents() {
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderTabs();
+          if (state.activeTab === 'tables') renderTablesGrid();
+        });
+      });
+
+      document.getElementById('btn-default-small').addEventListener('click', () => {
+        state.defaultBowlSize = 'small';
+        renderPrefs();
+        showToast('未说大小碗时按小碗算');
+      });
+      document.getElementById('btn-default-large').addEventListener('click', () => {
+        state.defaultBowlSize = 'large';
+        renderPrefs();
+        showToast('未说大小碗时按大碗算');
+      });
+      document.getElementById('btn-toggle-voice-out').addEventListener('click', () => {
+        state.voiceOutput = !state.voiceOutput;
+        renderPrefs();
+        showToast(state.voiceOutput ? '已开启语音播报' : '已静音');
+      });
+
+      document.getElementById('btn-mic').addEventListener('click', toggleVoiceInput);
+      document.getElementById('btn-parse-text').addEventListener('click', () => {
+        processOrderInput(document.getElementById('input-order-text').value, false, Boolean(state.lastCommittedBatch));
+      });
+      document.getElementById('input-order-text').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          processOrderInput(e.target.value, false, Boolean(state.lastCommittedBatch));
+        }
+      });
+
+      document.querySelectorAll('.example-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sample = btn.dataset.sample;
+          document.getElementById('input-order-text').value = sample;
+          document.getElementById('mic-live-box').textContent = sample;
+          document.getElementById('mic-live-box').classList.remove('hidden');
+          processOrderInput(sample, false, false);
+        });
+      });
+
+      document.getElementById('btn-clear-current').addEventListener('click', () => {
+        state.currentItems = [];
+        state.currentTable = null;
+        state.unrecognized = [];
+        state.lastCommittedBatch = null;
+        document.getElementById('input-order-text').value = '';
+        document.getElementById('mic-live-box').classList.add('hidden');
+        renderCurrentResult();
+      });
+
+      document.getElementById('btn-undo-table').addEventListener('click', () => {
+        if (!state.lastCommittedBatch) return;
+        const tbl = state.lastCommittedBatch.table;
+        rollbackBatchFromTable(state.lastCommittedBatch);
+        state.lastCommittedBatch = null;
+        state.currentTable = null;
+        renderCurrentResult();
+        renderTablesGrid();
+        showToast(`已从 ${tbl}号桌撤销本次记录`);
+      });
+
+      document.getElementById('btn-assign-now').addEventListener('click', () => {
+        if (state.currentItems.length === 0) return;
+        const tbl = document.getElementById('select-assign-table').value;
+        const cloned = state.currentItems.map(x => ({ ...x }));
+        addItemsToTable(tbl, cloned);
+        state.currentTable = tbl;
+        state.lastCommittedBatch = { table: tbl, items: cloned };
+        renderCurrentResult();
+        renderTablesGrid();
+        showToast(`已记入 ${tbl}号桌`);
+      });
+
+      document.getElementById('btn-speak-total').addEventListener('click', () => {
+        const { total } = calcListTotals(state.currentItems);
+        if (total <= 0) { showToast('当前金额为 0 元'); return; }
+        speakText(state.currentTable ? `${state.currentTable}号桌，本次${formatMoney(total)}元` : `一共${formatMoney(total)}元`);
+      });
+
+      // 本次明细微调（自动同步桌号）
+      document.getElementById('result-list').addEventListener('click', (e) => {
+        const dec = e.target.closest('[data-qty-dec]');
+        if (dec) {
+          const idx = Number(dec.dataset.qtyDec);
+          syncCurrentEditToTable(() => {
+            if (!state.currentItems[idx]) return;
+            state.currentItems[idx].qty -= 1;
+            if (state.currentItems[idx].qty <= 0) state.currentItems.splice(idx, 1);
+          });
+          return;
+        }
+        const inc = e.target.closest('[data-qty-inc]');
+        if (inc) {
+          const idx = Number(inc.dataset.qtyInc);
+          syncCurrentEditToTable(() => {
+            if (state.currentItems[idx]) state.currentItems[idx].qty += 1;
+          });
+          return;
+        }
+        const cyc = e.target.closest('[data-cycle-var]');
+        if (cyc) {
+          const idx = Number(cyc.dataset.cycleVar);
+          syncCurrentEditToTable(() => {
+            const item = state.currentItems[idx];
+            if (!item) return;
+            const dish = getDishById(item.dishId);
+            if (!dish || dish.variants.length <= 1) return;
+            const cur = dish.variants.findIndex(v => v.key === item.variantKey);
+            const nextV = dish.variants[(cur + 1) % dish.variants.length];
+            const dup = state.currentItems.findIndex((it, i) => i !== idx && it.dishId === item.dishId && it.variantKey === nextV.key);
+            if (dup !== -1) {
+              state.currentItems[dup].qty += item.qty;
+              state.currentItems.splice(idx, 1);
+            } else {
+              item.variantKey = nextV.key;
+            }
+          });
+        }
+      });
+
+      document.getElementById('btn-toggle-menu').addEventListener('click', () => {
+        state.menuOpen = !state.menuOpen;
+        document.getElementById('menu-drawer').classList.toggle('hidden', !state.menuOpen);
+        document.getElementById('menu-arrow').textContent = state.menuOpen ? '收起 ▲' : '展开 ▼';
+      });
+
+      // 15桌看板交互
+      document.getElementById('tables-grid').addEventListener('click', (e) => {
+        const voiceBtn = e.target.closest('[data-table-voice]');
+        if (voiceBtn) {
+          const id = voiceBtn.dataset.tableVoice;
+          document.getElementById('select-target-table').value = id;
+          state.activeTab = 'voice';
+          renderTabs();
+          showToast(`已选中 ${id}号桌，直接报菜即可`);
+          return;
+        }
+        const settleBtn = e.target.closest('[data-table-settle]');
+        if (settleBtn) {
+          openTableModal(settleBtn.dataset.tableSettle);
+        }
+      });
+
+      document.getElementById('btn-clear-all-tables').addEventListener('click', () => {
+        openConfirm('清空全部 15 桌', '确定要清空所有桌号的未结账单吗？', () => {
+          state.tables = createEmptyTables();
+          state.lastCommittedBatch = null;
+          saveTables();
+          renderTablesGrid();
+          renderCurrentResult();
+          showToast('已清空全部桌号');
+        });
+      });
+
+      // 桌号弹窗交互
+      document.getElementById('tmodal-close').addEventListener('click', closeTableModal);
+      document.getElementById('table-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'table-modal') closeTableModal();
+      });
+      document.getElementById('tmodal-items').addEventListener('click', (e) => {
+        const id = state.modalTableId;
+        if (!id) return;
+        const t = state.tables[id];
+        const dec = e.target.closest('[data-tm-dec]');
+        if (dec) {
+          const idx = Number(dec.dataset.tmDec);
+          if (t.items[idx]) {
+            t.items[idx].qty -= 1;
+            if (t.items[idx].qty <= 0) t.items.splice(idx, 1);
+            if (t.items.length === 0) t.batches = 0;
+            saveTables();
+            renderTableModal();
+            renderTablesGrid();
+          }
+          return;
+        }
+        const inc = e.target.closest('[data-tm-inc]');
+        if (inc) {
+          const idx = Number(inc.dataset.tmInc);
+          if (t.items[idx]) {
+            t.items[idx].qty += 1;
+            saveTables();
+            renderTableModal();
+            renderTablesGrid();
+          }
+        }
+      });
+      document.getElementById('tmodal-add-more').addEventListener('click', () => {
+        const id = state.modalTableId;
+        closeTableModal();
+        if (id) {
+          document.getElementById('select-target-table').value = id;
+          state.activeTab = 'voice';
+          renderTabs();
+          showToast(`已选中 ${id}号桌，直接报菜加单`);
+        }
+      });
+      document.getElementById('tmodal-settle').addEventListener('click', () => {
+        const id = state.modalTableId;
+        if (!id) return;
+        const { total } = calcListTotals(state.tables[id].items);
+        state.tables[id] = { batches: 0, items: [] };
+        if (state.lastCommittedBatch && state.lastCommittedBatch.table === id) {
+          state.lastCommittedBatch = null;
+        }
+        saveTables();
+        closeTableModal();
+        renderTablesGrid();
+        renderCurrentResult();
+        if (state.voiceOutput && total > 0) speakText(`${id}号桌收款${formatMoney(total)}元`);
+        showToast(`${id}号桌已收款 ¥${formatMoney(total)} 并清空`);
+      });
+
+      document.getElementById('cmodal-cancel').addEventListener('click', closeConfirm);
+      document.getElementById('cmodal-ok').addEventListener('click', () => {
+        const cb = state.confirmCallback;
+        closeConfirm();
+        if (typeof cb === 'function') cb();
+      });
+    }
+
+    // ==================== 8. 初始化 ====================
+    loadTables();
+    initSpeechRecognition();
+    bindEvents();
+    renderTabs();
+    renderPrefs();
+    renderCurrentResult();
+    renderTablesGrid();
+    renderMenuDrawer();
+  </script>
+</body>
+</html>

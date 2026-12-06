@@ -1045,14 +1045,7 @@
       if ('speechSynthesis' in window) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          if (ctx.state === 'suspended') ctx.resume();
-          setTimeout(() => { try { ctx.close(); } catch (e) {} }, 150);
-        }
-      } catch (e) {}
+
 
       sessionId += 1;
       const myId = sessionId;

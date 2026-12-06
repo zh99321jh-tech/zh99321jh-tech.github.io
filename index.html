@@ -302,11 +302,11 @@
 
       // 汤 (6道)
       { id: 't_mijiu_danhua', name: '米酒蛋花', category: '汤', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['米酒蛋花汤', '米酒蛋花', '醪糟蛋花汤', '醪糟蛋花', '米酒鸡蛋'] },
-      { id: 't_zicai_danhua', name: '紫菜蛋花', category: '汤', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['紫菜蛋花汤', '紫菜蛋花', '紫菜汤'] },
-      { id: 't_mijiu_xiaotangyuan', name: '米酒小汤圆(无馅)', category: '汤', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['米酒小汤圆', '醪糟小汤圆', '无馅小汤圆', '无馅汤圆', '小汤圆'] },
+      { id: 't_zicai_danhua', name: '紫菜蛋花', category: '汤', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['紫菜蛋花汤', '紫菜蛋花', '紫菜汤', '蛋花汤', '蛋花'] },
+      { id: 't_mijiu_xiaotangyuan', name: '米酒小汤圆(无馅)', category: '汤', variants: [{ key: 'std', label: '标准', price: 4 }], aliases: ['米酒小汤圆', '醪糟小汤圆', '无馅小汤圆', '无馅汤圆', '小汤圆', '汤圆'] },
       { id: 't_mijiu_datangyuan', name: '米酒大汤圆(黑芝麻)', category: '汤', variants: [{ key: 'std', label: '标准', price: 6 }], aliases: ['米酒大汤圆', '醪糟大汤圆', '黑芝麻汤圆', '芝麻汤圆', '大汤圆'] },
       { id: 't_mijiu_hebaodan', name: '米酒荷包蛋', category: '汤', variants: [{ key: 'std', label: '标准', price: 6 }], aliases: ['米酒荷包蛋', '醪糟荷包蛋', '荷包蛋'] },
-      { id: 't_hongzao_yiner', name: '红枣银耳汤(热)', category: '汤', variants: [{ key: 'std', label: '标准', price: 5 }], aliases: ['红枣银耳汤', '银耳红枣汤', '红枣银耳', '银耳汤', '银耳羹'] },
+      { id: 't_hongzao_yiner', name: '红枣银耳汤(热)', category: '汤', variants: [{ key: 'std', label: '标准', price: 5 }], aliases: ['红枣银耳汤', '银耳红枣汤', '红枣银耳', '银耳汤', '银耳羹', '银耳'] },
 
       // 小吃 (5道)
       { id: 's_xiangchang', name: '川味香肠', category: '小吃', variants: [{ key: 'small', label: '小份', price: 15 }, { key: 'medium', label: '中份', price: 25 }, { key: 'large', label: '大份', price: 30 }], aliases: ['川味香肠', '四川香肠', '香肠', '腊肠'] },
@@ -375,9 +375,35 @@
     }
 
     // ==================== 3. 强化版语音纠偏 + 桌号提取 + 菜品解析 ====================
+    // 通用统称快捷映射（不具体报口味时按同价位直接算账，不额外污染 43 道价目表）
+    const GENERIC_DISHES = {
+      gen_mian: { id: 'gen_mian', name: '普通面', category: '面食', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }] },
+      gen_mixian: { id: 'gen_mixian', name: '普通米线', category: '米线', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }] },
+      gen_fentiao: { id: 'gen_fentiao', name: '普通粉条', category: '粉条', variants: [{ key: 'small', label: '小碗', price: 9 }, { key: 'large', label: '大碗', price: 10 }] },
+      gen_feichang: { id: 'gen_feichang', name: '肥肠面/粉/米线', category: '面食', variants: [{ key: 'small', label: '小碗', price: 15 }, { key: 'large', label: '大碗', price: 18 }] },
+      gen_drink3: { id: 'gen_drink3', name: '饮料(3元)', category: '饮料', variants: [{ key: 'std', label: '标准', price: 3 }] }
+    };
+
+    const EXTRA_SHORTHAND_ALIASES = [
+      { alias: '面条', dishId: 'gen_mian' },
+      { alias: '素面', dishId: 'gen_mian' },
+      { alias: '面', dishId: 'gen_mian', singleGuard: 'mian' },
+      { alias: '米线', dishId: 'gen_mixian' },
+      { alias: '粉条', dishId: 'gen_fentiao' },
+      { alias: '粉', dishId: 'gen_fentiao', singleGuard: 'fen' },
+      { alias: '肥肠', dishId: 'gen_feichang' },
+      { alias: '米酒', dishId: 't_mijiu_danhua' },
+      { alias: '醪糟', dishId: 't_mijiu_danhua' },
+      { alias: '蛋', dishId: 's_jiandan', singleGuard: 'dan' },
+      { alias: '水', dishId: 'd_nongfu', singleGuard: 'shui' },
+      { alias: '饮料', dishId: 'gen_drink3' },
+      { alias: '饮品', dishId: 'gen_drink3' }
+    ];
+
     const ALIAS_INDEX = (() => {
       const list = [];
       MENU.forEach(d => d.aliases.forEach(alias => list.push({ alias, dishId: d.id })));
+      EXTRA_SHORTHAND_ALIASES.forEach(item => list.push(item));
       list.sort((a, b) => b.alias.length - a.alias.length);
       return list;
     })();
@@ -425,6 +451,7 @@
         [/粉桃|分条|粉调|粉挑|粉跳/g, '粉条'],
         [/米就蛋花|美酒蛋花|米酒淡花|米酒单花/g, '米酒蛋花'],
         [/子菜蛋花|自菜蛋花|紫菜蛋汤|紫菜单花|只菜蛋花/g, '紫菜蛋花'],
+        [/淡花汤|单花汤|蛋华汤/g, '蛋花汤'],
         [/小汤园|小糖圆|小唐圆|小汤元/g, '小汤圆'],
         [/大汤园|大糖圆|大唐圆|大汤元/g, '大汤圆'],
         [/和包蛋|合包蛋|河包蛋|核包蛋/g, '荷包蛋'],
@@ -493,6 +520,7 @@
           };
         }
       }
+      if (GENERIC_DISHES[id]) return GENERIC_DISHES[id];
       return MENU.find(d => d.id === id);
     }
 
@@ -587,6 +615,14 @@
         for (let i = 0; i < ALIAS_INDEX.length; i++) {
           const item = ALIAS_INDEX[i];
           if (chunk.startsWith(item.alias, pos)) {
+            if (item.singleGuard) {
+              const prev = pos > 0 ? chunk[pos - 1] : '';
+              const next = pos + item.alias.length < chunk.length ? chunk[pos + item.alias.length] : '';
+              if (item.singleGuard === 'mian' && /[里外上下前后对旁方界表封颜画页]/.test(prev)) continue;
+              if (item.singleGuard === 'fen' && (/[面淀豆奶红白黑]/.test(prev) || next === '丝')) continue;
+              if (item.singleGuard === 'dan' && (next === '糕' || !/[个一二两俩三四五六七八九十\d加煎鸡]/.test(prev))) continue;
+              if (item.singleGuard === 'shui' && (/[果饺煮开]/.test(next) || !/[瓶听罐杯个一二两俩三四五六七八九十\d矿泉白开]/.test(prev))) continue;
+            }
             found = { start: pos, end: pos + item.alias.length, alias: item.alias, dishId: item.dishId };
             break;
           }
